@@ -1,71 +1,93 @@
-// Require an open palm, horizontal travel over several samples, then a pause.
+// Match the exact center crop used by object-fit:cover on the visible video.
+export function crop(video,w,h){
+ const vw=video.videoWidth,vh=video.videoHeight,scale=Math.max(w/vw,h/vh)
+ return [(vw-w/scale)/2,(vh-h/scale)/2,w/scale,h/scale]
+}
 export function waveDetector(){
- let track=[],quiet=0,last=null,armed=true,after=0
- return (hand,now)=>{
-  const gap=last?now-last.t:Infinity
-  if(gap>440)track=[]
-  if(now<after)return false
-  const dist=(i,j)=>Math.hypot(hand[i].x-hand[j].x,hand[i].y-hand[j].y)
-  if(!hand||[8,12,16,20].filter(i=>dist(i,0)>dist(i-2,0)*1.09).length<3){track=[];return false}
-  let x=(hand[0].x+hand[5].x+hand[17].x)/3,y=(hand[0].y+hand[5].y+hand[17].y)/3
-  const point={x,y,t:now}
-  if(!armed){
-   if(gap>1300||Math.abs(last.x-x)<.036)quiet++
+ let samples=[],fired=-Infinity,prev,quiet=0
+ return (hand,now,aspect=1)=>{
+  const dist=(i,j)=>Math.hypot((hand[i].x-hand[j].x)*aspect,hand[i].y-hand[j].y)
+  if(!hand||[8,12,16,20].filter(i=>dist(i,0)>dist(i-2,0)*1.08).length<3){
+   samples=[];prev=null;return null
+  }
+  const x=(hand[0].x+hand[5].x+hand[17].x)/3,y=(hand[0].y+hand[5].y+hand[17].y)/3
+  const p={x,y,t:now,wave:false}
+  if(prev&&(now-prev.t>480||Math.abs(x-prev.x)>.46))samples=[]
+  if(Number.isFinite(fired)){
+   if(now-fired<1200){prev=p;return p}
+   if(!prev||now-prev.t>480)quiet=2
+   else if(Math.abs(x-prev.x)<.057)quiet++
    else quiet=0
-   if(gap>1600||quiet>=2)armed=true
+   if(quiet<2&&now-fired<2000){prev=p;return p}
+   fired=-Infinity;quiet=0
   }
-  last=point
-  if(!armed)return false
-  track=track.filter(p=>now-p.t<960);track.push(point)
-  if(track.length>=3&&track.some(p=>now-p.t>=105&&Math.abs(x-p.x)>.205&&Math.abs(y-p.y)<Math.abs(x-p.x)*.9)){
-   track=[];armed=false;quiet=0;after=now+1350;return true
+  prev=p
+  samples=samples.filter(z=>now-z.t<980);samples.push(p)
+  if(samples.length>=3&&samples.some(z=>now-z.t>=110&&Math.abs(x-z.x)>.17&&Math.abs(y-z.y)<Math.abs(x-z.x)*.72)){
+   p.wave=true;samples=[];fired=now
   }
-  return false
+  return p
  }
 }
 export async function detector(){
  const {FilesetResolver,HandLandmarker}=await import('./vision_bundle.mjs')
  const wasm=await FilesetResolver.forVisionTasks('./wasm')
- return HandLandmarker.createFromOptions(wasm,{baseOptions:{modelAssetPath:'./hand.task'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.56,minTrackingConfidence:.52})
+ return HandLandmarker.createFromOptions(wasm,{baseOptions:{modelAssetPath:'./hand.task'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.52,minTrackingConfidence:.48,minHandPresenceConfidence:.52})
 }
-// The XR session owns the camera. Downsample its opaque texture during the
-// XR frame and restore the renderer's framebuffer and GL state immediately.
-export function cameraSampler(renderer,session,cam){
- const gl=renderer.getContext(),binding=renderer.xr.getBinding()||new XRWebGLBinding(session,gl)
- const scale=320/Math.max(cam.width,cam.height),w=Math.round(cam.width*scale),h=Math.round(cam.height*scale)
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
- const ctx=canvas.getContext('2d'),img=ctx.createImageData(w,h),pixels=new Uint8Array(img.data.buffer)
- const program=gl.createProgram()
- function shader(type,src){
-  const sh=gl.createShader(type);gl.shaderSource(sh,'#version 300 es\n'+src);gl.compileShader(sh)
-  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error('camera shader')
-  gl.attachShader(program,sh);gl.deleteShader(sh)
- }
- shader(gl.VERTEX_SHADER,'out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0.,1.);}')
- shader(gl.FRAGMENT_SHADER,'precision highp float;in vec2 uv;uniform sampler2D camera;out vec4 color;void main(){color=vec4(texture(camera,uv).rgb,1.);}')
- gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('camera program')
- const fb=gl.createFramebuffer(),rb=gl.createRenderbuffer(),vao=gl.createVertexArray(),prev=gl.getParameter(gl.RENDERBUFFER_BINDING)
- gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,w,h);gl.bindRenderbuffer(gl.RENDERBUFFER,prev)
- return {
-  dispose(){gl.deleteFramebuffer(fb);gl.deleteRenderbuffer(rb);gl.deleteVertexArray(vao);gl.deleteProgram(program)},
-  read(camera){
-   const tex=binding.getCameraImage(camera);if(!tex)throw Error('no camera')
-   const keys=['DRAW_FRAMEBUFFER_BINDING','READ_FRAMEBUFFER_BINDING','VIEWPORT','CURRENT_PROGRAM','VERTEX_ARRAY_BINDING','ACTIVE_TEXTURE','COLOR_WRITEMASK']
-   const [df,rf,vp,pr,va,unit,mask]=keys.map(k=>gl.getParameter(gl[k]))
-   const flags=[gl.DEPTH_TEST,gl.CULL_FACE,gl.BLEND,gl.SCISSOR_TEST,gl.STENCIL_TEST].filter(x=>gl.isEnabled(x))
-   gl.activeTexture(gl.TEXTURE0)
-   const prevTex=gl.getParameter(gl.TEXTURE_BINDING_2D)
-   try{
-    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,rb)
-    gl.viewport(0,0,w,h);flags.forEach(x=>gl.disable(x));gl.colorMask(true,true,true,true)
-    gl.useProgram(program);gl.bindVertexArray(vao);gl.bindTexture(gl.TEXTURE_2D,tex);gl.drawArrays(gl.TRIANGLES,0,3)
-    gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
-    ctx.putImageData(img,0,0);return canvas
-   }finally{
-    gl.bindTexture(gl.TEXTURE_2D,prevTex);gl.activeTexture(unit);gl.bindVertexArray(va);gl.useProgram(pr)
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,df);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,rf)
-    gl.viewport(...vp);gl.colorMask(...mask);flags.forEach(x=>gl.enable(x))
-   }
+export function tracker(video,overlay){
+ const frame=document.createElement('canvas'),input=frame.getContext('2d',{alpha:false})
+ const ctx=overlay.getContext('2d')
+ let next=0,stamp=-1,last=0,hand,trail=[],wave=waveDetector()
+ function reset(){next=0;last=0;hand=null;stamp=-1;trail=[];wave=waveDetector()}
+ function detect(model,now){
+  if(!model||now<next||video.readyState<2||!video.videoWidth||video.currentTime===stamp)return
+  stamp=video.currentTime
+  const w=innerWidth,h=innerHeight,d=400/Math.max(w,h)
+  if(frame.width!==Math.round(w*d)||frame.height!==Math.round(h*d)){
+   frame.width=Math.round(w*d);frame.height=Math.round(h*d)
   }
+  input.drawImage(video,...crop(video,w,h),0,0,frame.width,frame.height)
+  const t=performance.now()
+  const points=model.detectForVideo(frame,now).landmarks[0]
+  next=now+Math.min(180,Math.max(72,(performance.now()-t)*2.1))
+  const p=wave(points,now,w/h)
+  if(p){last=now;hand=points;trail.push(p)}
+  return p
  }
+ function draw(now,reduce){
+  const w=innerWidth,h=innerHeight
+  trail=trail.filter(p=>now-p.t<530)
+  if(!trail.length)return false
+  ctx.save()
+  const seen=now-last<215
+  if(hand&&seen&&video.readyState>=2){
+   // Rough palm + finger mask in camera coordinates. Reveal the video in
+   // front of the tree without retaining a photo or creating a second stream.
+   const xy=i=>[hand[i].x*w,hand[i].y*h]
+   const r=Math.max(4,Math.min(30,Math.hypot((hand[5].x-hand[17].x)*w,(hand[5].y-hand[17].y)*h)*.095))
+   ctx.save();ctx.beginPath()
+   for(const i of [0,1,2,5,9,13,17])ctx.lineTo(...xy(i))
+   ctx.closePath()
+   for(let base of [1,5,9,13,17])for(let k=base;k<base+3;k++){
+    const [x,y]=xy(k),[X,Y]=xy(k+1),a=Math.atan2(Y-y,X-x)+Math.PI/2
+    ctx.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r)
+    ctx.arc(x,y,r,a,a+Math.PI);ctx.arc(X,Y,r,a+Math.PI,a+Math.PI*2);ctx.closePath()
+   }
+   ctx.clip();ctx.globalAlpha=.9;ctx.drawImage(video,...crop(video,w,h),0,0,w,h);ctx.restore()
+  }
+  ctx.globalCompositeOperation='lighter';ctx.lineCap='round'
+  let prev
+  for(const p of trail){
+   const age=(now-p.t)/530,x=p.x*w,y=p.y*h
+   ctx.globalAlpha=Math.max(0,1-age);ctx.strokeStyle='#ffe399';ctx.fillStyle='#ffe699'
+   if(prev&&!reduce&&p.t-prev.t<210){ctx.lineWidth=3*(1-age);ctx.beginPath();ctx.moveTo(prev.x*w,prev.y*h);ctx.lineTo(x,y);ctx.stroke()}
+   for(let i=0;i<(reduce?2:10);i++){
+    const a=i*2.4+p.t,r=14+age*53+i*1.7
+    ctx.beginPath();ctx.arc(x+Math.cos(a)*r,y+Math.sin(a)*r,1+i%3*.6,0,Math.PI*2);ctx.fill()
+   }
+   prev=p
+  }
+  ctx.restore();return seen
+ }
+ return {reset,detect,draw}
 }

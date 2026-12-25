@@ -1,9 +1,13 @@
 import * as T from 'three'
 import {createTree} from './tree.js'
 import {night} from './night.js'
-import {waveDetector,cameraSampler,detector} from './hands.js'
+import {tracker,detector} from './hands.js'
+import {viewpoint} from './view.js'
+import {sound} from './sound.js'
 const $=id=>document.getElementById(id)
 const icons={
+ palm:'<path d="M6 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v9a7 7 0 0 1-13 4L2 13q-.7-3 2-2l2 3zM21 8q2 3 0 6"/>',
+ camera:'<path d="M4 6h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/>',
  gift:'<path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C1 9 5-2 10 4l2 4c11 1 7-10 2-4Z"/>',
  music:'<path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5"/>',
  mute:'<path d="M3 3l18 18M8 17V9m2-4l9-2v11M9 9l10-2"/><ellipse cx="5" cy="17.5" rx="3" ry="2.5"/>',
@@ -17,190 +21,205 @@ const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[k]+'</svg>'
 for(const k of ['music','help','exit'])$(k).innerHTML=icon(k)
 $('tokens').innerHTML=['snow','tree','gift','star'].map(icon).join('')
 $('tokens').before(document.querySelector('.logo').cloneNode(true))
-let music=true,ac,song,source,muteNotice=false
-const audioReady=fetch('song.mp3').then(r=>r.arrayBuffer()).catch(()=>null)
-async function prime(){
- try{
-  ac??=new (window.AudioContext||window.webkitAudioContext)()
-  if(ac.state!=='running')await ac.resume()
-  if(!song)song=ac.decodeAudioData((await audioReady).slice(0))
-  await song
- }catch{muteNotice=true}
-}
-function silence(){if(source){source.stop();source.disconnect();source=null}}
-async function play(){
- if(!music||step!==2)return
- await prime()
- if(!music||step!==2||source)return
- if(muteNotice||ac.state!=='running'){toast('轻触右上角音符开启音乐');return}
- source=ac.createBufferSource();source.buffer=await song;source.loop=true
- source.connect(ac.destination);source.start()
-}
-$('music').onclick=()=>{
- if(step===2&&music&&(!source||ac?.state!=='running')){prime();play();return}
- music=!music;$('music').innerHTML=icon(music?'music':'mute');$('music').setAttribute('aria-label',music?'关闭音乐':'开启音乐')
- if(music){prime();play()}else silence()
- toast(music?(step===2?'音乐已开启':'点亮圣诞树时播放音乐'):'已静音')
-}
-const art=night($('sky'),$('effects'),$('flakes'))
-art.resize()
-let loading=true,started=performance.now(),go=false,ready=false,skip=false
-const messages=['收集冬夜的雪花','唤醒星光松林','把惊喜装进礼盒','为树顶星星充能','圣诞魔法已就绪']
-function intro(now){
- if(!loading)return
- const elapsed=now-started
- let p=skip?1:Math.min(ready?1:.92,elapsed/4400)
- $('bar').style.width=p*100+'%';$('percent').textContent=Math.floor(p*100)+'%'
- $('stage').textContent=messages[Math.floor(p*4)]
- Array.from($('tokens').children).forEach((x,i)=>x.classList.toggle('lit',p>i*.25+.095))
- art.draw(now*.001,.016,true,-1,false)
- if(p===1){
-  loading=false;$('loading').style.opacity=0;$('loading').style.pointerEvents='none'
-  setTimeout(()=>$('loading').hidden=true,660)
- }else requestAnimationFrame(intro)
-}
-requestAnimationFrame(intro)
-$('skip').onclick=()=>skip=true
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-let renderer
-try{renderer=new T.WebGLRenderer({canvas:$('scene'),alpha:true,antialias:true,powerPreference:'high-performance'})}
-catch{loading=false;$('stage').textContent='请启用 WebGL 2 或更换浏览器';throw Error('WebGL2 required')}
+const streamView=$('feed'),canvas=$('scene'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+const art=night($('sky'),$('effects'),$('flakes')),hands=tracker(streamView,$('effects'))
+const progress=new Set()
+const audio=sound(show=>$('soundRetry').hidden=!show,key=>progress.add(key))
 const world=new T.Scene(),root=new T.Group(),camera=new T.PerspectiveCamera(38,1,.015,55)
 world.add(root)
-const update=createTree(root),xr=renderer.xr
-xr.enabled=true;xr.setReferenceSpaceType('local');xr.setFramebufferScaleFactor(.85)
-const marker=new T.Mesh(new T.RingGeometry(.15,.166,64).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xffdd83,side:T.DoubleSide}))
-marker.visible=false;world.add(marker)
-let phase='preview',step=0,yaw=0,capable=false,preview=true,session,hitSource,anchor,place=false,ai,wave,sample,hand='off',attempt=0,lastDetect=0,noCam=0
-let giftTime=-100,litTime=-100,lock=0,prev=0,clock=0,toastTimer
-const tNow=()=>performance.now()/1000
+let renderer
+try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})}
+catch{
+ $('stage').textContent='请启用 WebGL 2 或换用系统浏览器'
+ throw Error('WebGL2 required')
+}
+const view=viewpoint(canvas,root,camera),update=createTree(root)
+const now=()=>performance.now()/1000
+let mode='start',step=0,loading=true,stream,attempt=0,model,modelJob,aiState='idle',aiTry=0
+let lock=0,giftAt=0,litAt=0,begin=0,seen=false,toastTimer,clock=0,prev=0,launch=now(),skip=false
+let noHandAt=0,muted=false,progressValue=0
+function toast(text){
+ clearTimeout(toastTimer);$('toast').textContent=text;$('toast').hidden=false
+ toastTimer=setTimeout(()=>$('toast').hidden=true,3100)
+}
 function resize(){
- art.resize()
- if(session)return
- renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.setSize(innerWidth,innerHeight,false)
- camera.aspect=innerWidth/innerHeight
- camera.fov=38;camera.near=.015;camera.far=55;camera.zoom=1
- const span=Math.max(innerHeight<550&&innerWidth>innerHeight?5.55:innerHeight<740?7.34:7.06,3.38/camera.aspect)
- camera.position.set(0,2.52,span/(2*Math.tan(19*Math.PI/180)))
- camera.lookAt(0,1.95,0);camera.updateProjectionMatrix()
+ art.resize();view.resize()
+ renderer.setPixelRatio(Math.min(mode==='live'?1.6:2,devicePixelRatio))
+ renderer.setSize(innerWidth,innerHeight,false)
+ hands.reset()
 }
-resize();addEventListener('resize',resize)
-function toast(text){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2900)}
-function dialog(title,body,ok='知道了',action){
- $('title').textContent=title;$('details').innerHTML=body;$('ok').textContent=ok;$('close').hidden=!action;$('cover').hidden=false
- $('ok').onclick=()=>{$('cover').hidden=true;action?.()};$('ok').focus()
-}
-$('close').onclick=()=>$('cover').hidden=true
-$('help').onclick=()=>dialog('圣诞魔法指南','<p><b>寻找地面</b>　用后置相机对准光线充足、有纹理的平地。轻移手机，等金圈出现后放下圣诞树。</p><p><b>挥手两次</b>　将空着的手伸到后置镜头前，张开手掌横向挥动。礼盒出现后停一下，再挥手点亮整棵树。</p><p><b>绕树欣赏</b>　留意周围空间，缓步绕行。若设备不支持挥手，可轻触下方按钮。</p><p>相机画面仅在本机处理。3D 预览中可拖动旋转，点击体验两次魔法。</p>')
-function unsupported(){dialog('地面 AR 体验','<p>当前为 <b>3D 预览</b>，可以拖动旋转并点击施展魔法。</p><p>请用支持 ARCore 的安卓手机，在 Chrome 中打开部署后的 HTTPS 页面。需要允许相机和增强现实权限。</p><p>如浏览器未开放 AR 相机画面，可在完成地面放置后点击互动。</p>')}
+resize();window.addEventListener('resize',resize)
 function ui(){
- let scan=phase==='scan',ar=!!session
- $('ui').classList.toggle('ar',ar);$('exit').hidden=!ar
- let labels=['变出圣诞礼物','点亮圣诞树','再玩一次'],icons=['gift','star','again']
- let hint=step===2?'圣诞快乐，愿你的心愿闪闪发光':ar?hand==='ready'?(step?'停一下，再向镜头挥挥手':'在后置镜头前张开手掌，挥一挥'):(hand==='loading'||hand==='waiting')?'正在准备挥手识别，也可点击体验':'当前设备请点击互动':'3D 预览 · 左右滑动旋转圣诞树'
- let title=labels[step],symbol=icons[step],more=ar?'重新放置':capable?'进入地面 AR':'如何开启地面 AR'
- if(scan){title=marker.visible?'放置圣诞树':'寻找平坦地面';symbol='ar';hint=marker.visible?'确认金圈在地面上，再轻触放置':'对准前方地面，缓慢左右移动手机'}
- if(!preview&&!ar){title='开启地面 AR';symbol='ar';hint='找到一片空地，种下你的圣诞树';more='先看 3D 预览'}
- $('hint').textContent=hint;$('act').innerHTML=icon(symbol)+title;$('second').hidden=scan
- $('second').innerHTML=more+icon('next')
+ const live=mode==='live',asking=mode==='asking',home=mode==='start',active=step===2
+ $('ui').classList.toggle('ar',live);$('ui').classList.toggle('celebrate',active)
+ canvas.classList.toggle('live',live);streamView.hidden=!live;$('sky').hidden=live
+ $('exit').hidden=home||asking;$('privacy').hidden=!home
+ $('second').hidden=!home
+ $('second').innerHTML='先看 3D 预览'+icon('next')
+ $('act').hidden=live&&!active
+ $('act').disabled=asking
+ $('act').innerHTML=home?icon('camera')+'开启圣诞魔法':asking?'正在打开后置相机…':icon(['gift','star','again'][step])+['变出圣诞礼物','点亮圣诞树','再玩一次'][step]
+ $('hint').classList.toggle('seen',seen&&live&&!active)
+ $('hint').hidden=home
+ $('hint').innerHTML=asking?'请在浏览器中允许相机访问':active?'圣诞快乐，愿你的心愿闪闪发光':
+  !live?'3D 预览 · 左右滑动旋转圣诞树':
+  aiState==='failure'?'手势识别未就绪 · 点右上角问号重试':
+  aiState!=='ready'?'正在准备手势识别…':
+  icon('palm')+(seen?(step?'再挥一次，点亮圣诞树':'已看到手掌，左右挥一挥'):(step?'停一下，再挥手点亮圣诞树':'在后置镜头前挥手，变出礼物'))
+ $('heading').querySelector('.kicker').textContent=active?'圣诞快乐':'圣诞奇遇'
 }
 function reset(){
- step=0;lock=0;yaw=0;wave=waveDetector();silence();art.clear();ui()
+ step=0;seen=false;begin=noHandAt=now();lock=begin+.68;hands.reset();art.clear();audio.play(0);ui()
 }
-function advance(){
- const t=tNow()
- if(t<lock||loading||!$('cover').hidden||phase==='scan')return
+function advance(p){
+ const t=now()
+ if(loading||t<lock||!$('cover').hidden||!['live','preview'].includes(mode))return
  if(step===2){reset();return}
- if(!step){wave=waveDetector();giftTime=t;step=1;lock=t+1.25;if(!reduced)art.burst(innerWidth*.5,innerHeight*.55,75,.66)}
- else{litTime=t;step=2;lock=t+.86;play()}
- ui()
+ if(step===0){
+  giftAt=t;step=1;lock=t+1.2;noHandAt=t
+  if(!reduced)art.burst(innerWidth*(p?.x??.5),innerHeight*(p?.y??.52),82,.72)
+ }else{step=2;litAt=t;lock=t+.75;seen=false}
+ audio.play(step);ui()
 }
+function closeDialog(){$('cover').hidden=true}
+function dialog(title,text,accept='知道了',action,extra,more){
+ $('title').textContent=title;$('details').innerHTML=text;$('status').textContent=''
+ $('ok').textContent=accept;$('ok').onclick=()=>{closeDialog();action?.()}
+ $('close').hidden=!action;$('helpAct').hidden=!more
+ if(more){$('helpAct').textContent=extra;$('helpAct').onclick=()=>{closeDialog();more()}}
+ $('cover').hidden=false;$('ok').focus()
+}
+$('close').onclick=closeDialog
+$('help').onclick=()=>{
+ const live=mode==='live'
+ const info='<p><b>一手拿手机，另一只手入镜</b><br>让手掌完整出现在后置相机里，横向挥过约三分之一屏幕。看到金色星光就表示识别到手掌了。</p><p><b>先送礼物，再点灯</b><br>礼盒出现后，停稳约一秒半，再挥一次。灯光、音乐和烟花将一起开启。</p><p>实景模式下单指拖动、双指缩放。转动手机可模拟视角变化。画面只在本机处理。</p>'
+ if(!live){dialog('圣诞魔法指南',info);return}
+ const retry=aiState==='failure'
+ dialog('圣诞魔法指南',info,retry?'重试识别':'让树回到中央',()=>{if(retry)prepareHands(true);else view.center()},
+ step===0?'辅助操作 · 变出礼物':'辅助操作 · 点亮圣诞树',step<2?()=>{audio.unlock();advance()}:null)
+ $('status').textContent=step===2?'圣诞树已点亮':retry?'手势模型未能加载，请检查网络。':aiState==='ready'?'手势识别已开启':'正在加载手势模型'
+}
+function prepareHands(retry=false){
+ if(modelJob)return modelJob
+ if(model&&!retry)return Promise.resolve(model)
+ if(retry){try{model?.close()}catch{}model=null}
+ const id=++aiTry
+ aiState='loading';ui()
+ modelJob=detector().then(m=>{
+  if(id!==aiTry){m.close();return}
+  model=m;aiState='ready';hands.reset();noHandAt=now();ui()
+ }).catch(()=>{if(id===aiTry){aiState='failure';ui()}}).finally(()=>{if(id===aiTry)modelJob=null})
+ return modelJob
+}
+function stopCamera(){
+ attempt++
+ if(stream)for(const tr of stream.getTracks())tr.stop()
+ stream=null;streamView.pause();streamView.srcObject=null
+ view.off();hands.reset()
+}
+function leave(){
+ stopCamera();mode='start';reset();resize();closeDialog()
+}
+function preview(){
+ stopCamera();mode='preview';audio.unlock();reset();resize()
+}
+function cameraProblem(reason){
+ leave()
+ const denied=reason==='NotAllowedError'
+ const text=denied?'请在浏览器的网站设置中允许使用摄像头，然后重试。':reason==='NotReadableError'?'相机可能被占用，请关闭其他拍摄应用后重试。':reason==='OverconstrainedError'||reason==='NotFoundError'?'没有找到可用的后置摄像头。':'请用手机系统浏览器打开 HTTPS 链接，并允许使用后置摄像头。'
+ dialog('未能打开后置相机','<p>'+text+'</p><p>也可以选择 3D 预览，用点击体验送礼和点灯。</p>','重试相机',openCamera,'进入 3D 预览',preview)
+}
+async function openCamera(){
+ if(mode==='asking')return
+ const id=++attempt
+ audio.unlock();mode='asking';ui()
+ if(!navigator.mediaDevices?.getUserMedia||!isSecureContext){cameraProblem();return}
+ view.enable()
+ let timer=setTimeout(()=>{if(id===attempt&&mode==='asking'){toast('请检查相机权限，或点右上角退出后重试');$('exit').hidden=false}},9000)
+ try{
+  const device=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}})
+  if(id!==attempt){device.getTracks().forEach(tr=>tr.stop());return}
+  stream=device
+  const track=device.getVideoTracks()[0]
+  track.onended=()=>{if(id===attempt)cameraProblem('NotReadableError')}
+  streamView.hidden=false;streamView.srcObject=device;streamView.muted=true
+  await streamView.play()
+  if(id!==attempt)return
+  mode='live';reset();resize();prepareHands()
+  if(!reduced)art.burst(innerWidth*.5,innerHeight*.76,44,.42)
+ }catch(e){if(id===attempt)cameraProblem(e.name)}
+ finally{clearTimeout(timer)}
+}
+
 $('act').onclick=()=>{
  if(loading)return
- prime()
- if(phase==='scan'){if(marker.visible)place=true;else toast('请缓慢扫描明亮、有纹理的地面');return}
- if(!preview&&!session)startAR();else advance()
+ if(mode==='start')openCamera()
+ else if(mode==='preview'||step===2){audio.unlock();advance()}
 }
-$('second').onclick=()=>{
- if(session){place=false;attempt++;anchor?.delete();anchor=null;phase='scan';root.visible=false;reset();return}
- if(!preview){preview=true;ui()}else if(capable){prime();startAR()}else unsupported()
+$('second').onclick=preview
+$('exit').onclick=leave
+$('music').onclick=()=>{
+ muted=audio.toggle()
+ $('music').innerHTML=icon(muted?'mute':'music')
+ $('music').setAttribute('aria-label',muted?'开启声音':'关闭声音')
+ toast(muted?'音乐与音效已静音':'音乐与音效已开启')
 }
-$('exit').onclick=()=>session?.end()
-$('ui').addEventListener('beforexrselect',e=>{if(e.target.closest('button,#cover'))e.preventDefault()})
-let down
-$('scene').onpointerdown=e=>{if(!loading&&!session){down=e.clientX;$('scene').setPointerCapture(e.pointerId)}}
-$('scene').onpointermove=e=>{if(down!=null){yaw+=(e.clientX-down)*.015;down=e.clientX}}
-$('scene').onlostpointercapture=()=>down=null
-document.addEventListener('keydown',e=>{if(e.code==='Escape')$('cover').hidden=true;if(e.code==='Space'&&e.target===document.body&&!loading&&$('cover').hidden){e.preventDefault();$('act').click()}})
-let aiPromise
-function loadHands(s){
- if(!window.XRWebGLBinding||!XRWebGLBinding.prototype.getCameraImage){hand='off';return}
- hand='loading'
- aiPromise??=detector()
- aiPromise.then(model=>{if(session===s){ai=model;hand='waiting';ui()}}).catch(()=>{aiPromise=null;if(session===s){hand='off';ui()}})
-}
-async function startAR(){
- if(go||session)return
- go=true
- try{
-  const s=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],optionalFeatures:['anchors','camera-access'],domOverlay:{root:$('ui')}})
-  session=s;phase='scan';preview=true;root.visible=false;root.scale.setScalar(.415);reset();loadHands(s)
-  s.addEventListener('end',()=>{
-   session=null;phase='preview';attempt++;hitSource=null;anchor=null;place=false;marker.visible=false;root.visible=true;root.position.set(0,0,0);root.scale.setScalar(1)
-   hand='off';ai=null;noCam=0;sample?.dispose();sample=null;reset();setTimeout(resize,0)
-  },{once:true})
-  await xr.setSession(s)
-  const viewer=await s.requestReferenceSpace('viewer')
-  const hits=await s.requestHitTestSource({space:viewer})
-  if(session===s)hitSource=hits
- }catch{
-  if(session)await session.end().catch(()=>{})
-  preview=true;ui();dialog('未能开启地面 AR','<p>请检查增强现实和相机权限，并确认浏览器支持地面检测及网页界面叠加。</p><p>可以先在 3D 预览中体验圣诞树。</p>')
- }finally{go=false}
-}
-function arFrame(frame,now){
- const space=xr.getReferenceSpace()
- if(!space||!hitSource)return
- if(phase==='scan'){
-  const hit=frame.getHitTestResults(hitSource)[0],pose=hit?.getPose(space)
-  const good=!!pose&&pose.transform.matrix[5]>.92
-  if(marker.visible!==good){marker.visible=good;ui()}
-  if(good){
-   marker.position.copy(pose.transform.position)
-   if(place){
-    root.position.copy(marker.position);root.visible=true;phase='placed';marker.visible=false;reset()
-    const id=++attempt
-    if(hit.createAnchor)try{hit.createAnchor().then(a=>{if(id===attempt)anchor=a;else a.delete()}).catch(()=>{})}catch{}
-   }
-  }
-  place=false;return
+$('soundRetry').onclick=()=>audio.resume()
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDialog()})
+document.addEventListener('visibilitychange',()=>{
+ audio.visible();hands.reset()
+ if(mode==='live'&&!document.hidden)streamView.play().catch(()=>{if(mode==='live')cameraProblem('NotReadableError')})
+})
+window.addEventListener('pagehide',()=>{leave();audio.play(0)})
+$('skip').onclick=()=>skip=true
+ui()
+let lastProgress=-1
+function intro(t){
+ const elapsed=t-launch
+ const amount=.4*Number(progress.has('scene'))+.1*Number(progress.has('gift'))+.1*Number(progress.has('lights'))+.2*Number(progress.has('song'))+.2*Number(aiState==='ready')
+ const target=skip?1:Math.min(1,elapsed/3.65,elapsed>6?1:amount)
+ progressValue=skip?1:Math.min(target,progressValue+.047)
+ const n=Math.floor(progressValue*100)
+ if(n!==lastProgress){
+  lastProgress=n
+  $('bar').style.width=n+'%';$('percent').textContent=n+'%'
+  $('stage').textContent=n===100?'圣诞魔法已就绪':n<32?'收集冬夜的雪花':n<60?'唤醒星光松林':n<80?'装好铃声与礼物':aiState==='loading'?'准备挥手识别':'为树顶星星充能'
+  Array.from($('tokens').children).forEach((x,i)=>x.classList.toggle('lit',n>i*24+8))
  }
- if(anchor){const pose=frame.getPose(anchor.anchorSpace,space);if(pose)root.position.copy(pose.transform.position)}
- if(!ai||hand==='off'||step===2||now-lastDetect<85||now/1000<lock||!$('cover').hidden)return
- lastDetect=now
- try{
-  const cam=frame.getViewerPose(space)?.views[0]?.camera
-  if(!cam){if(++noCam>9){hand='off';ui()}return}
-  sample??=cameraSampler(renderer,session,cam)
-  const image=sample.read(cam)
-  const result=ai.detectForVideo(image,now)
-  if(hand!=='ready'){hand='ready';ui()}
-  if(wave(result.landmarks[0],now))advance()
- }catch{hand='off';ui()}
+ if(progressValue>=1){
+  loading=false;$('loading').style.opacity=0;$('loading').style.pointerEvents='none'
+  setTimeout(()=>$('loading').hidden=true,660)
+ }
 }
-async function probe(){
- try{capable=!!(location.protocol!=='file:'&&isSecureContext&&navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))}catch{}
- if(capable&&!step&&performance.now()-started<4400)preview=false
- ui()
-}
-probe();ui()
-function frame(_,xrFrame){
- const now=performance.now(),t=now/1000,dt=Math.max(0,Math.min(.05,t-prev));prev=t;clock+=dt
- if(session&&xrFrame)arFrame(xrFrame,now)
- let lit=step===2?t-litTime:-1,gift=step?t-giftTime:-1
- update(reduced?0:clock,gift,lit,session?xr.getCamera().cameras[0]?.viewport.w||900:$('scene').height,yaw,reduced)
+function frame(ms){
+ const t=ms/1000,dt=Math.min(.06,Math.max(0,t-prev));prev=t;clock+=dt
+ const live=mode==='live',elapsed=Math.max(0,t-begin)
+ if(live&&step<2&&elapsed>.7&&!document.hidden&&$('cover').hidden){
+  if(aiState==='ready'){
+   try{
+    const p=hands.detect(model,ms)
+    if(p?.wave)advance(p)
+   }catch{aiState='failure';seen=false;ui()}
+   if(t-noHandAt>12&&!seen){toast('手掌完整入镜，左右挥动 · 点问号可辅助操作');noHandAt=t+25}
+  }else if(aiState==='loading'&&t-noHandAt>12){
+   toast('手势模型还在加载 · 点问号可辅助操作');noHandAt=t+25
+  }
+ }
+ const lit=step===2?t-litAt:-1,gift=step?t-giftAt:-1
+ const growth=reduced?1:1-Math.pow(1-Math.min(elapsed/1.3,1),3)
+ const yaw=view.apply(live,growth,dt)
+ update(reduced?0:clock,gift,lit,canvas.height,yaw,reduced)
  renderer.render(world,camera)
- if(!loading)art.draw(reduced?0:clock,dt,false,lit,reduced)
- if(!ready){ready=true;$('skip').hidden=false}
+ if(!progress.has('scene')){
+  progress.add('scene');$('skip').hidden=false
+  if(isSecureContext&&navigator.mediaDevices?.getUserMedia)prepareHands()
+  else aiState='idle'
+ }
+ art.draw(reduced?0:clock,dt,loading,lit,reduced)
+ if(loading)intro(t)
+ if(live){
+  const active=hands.draw(ms,reduced)
+  if(active!==seen){seen=active;if(active)noHandAt=t;ui()}
+ }
 }
 renderer.setAnimationLoop(frame)

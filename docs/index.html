@@ -48,7 +48,25 @@ article{width:min(360px,100%);padding:25px;text-align:left;border-radius:25px;ba
 article h2{text-align:center;font:400 23px serif;letter-spacing:.12em;color:var(--gold)}
 article p{line-height:1.8;font-size:14px}article b{color:var(--gold)}article button{width:100%;margin:12px auto 0}#close{min-height:38px}
 #toast{position:absolute;top:28%;left:50%;transform:translateX(-50%);width:max-content;max-width:85%;padding:10px 18px;background:#051426e8;border:1px solid #ffffff33;border-radius:24px;font-size:13px;pointer-events:none}
-.ar #heading,.ar #loading,.ar .logo{display:none}
+.ar:not(.celebrate) #heading{display:none}
+#feed{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.ar:before{content:"";position:absolute;inset:0;background:linear-gradient(#010d1e85,transparent 19%,transparent 74%,#00102081);pointer-events:none}
+.ar.celebrate:before{background:linear-gradient(#010d1eb0,transparent 32%,transparent 74%,#0010209c)}
+.ar #heading{animation:appear .8s both;text-shadow:0 2px 11px #42220099}
+.ar #heading h1{filter:drop-shadow(0 1px 4px #362006)}
+.ar .logo{mix-blend-mode:normal;filter:drop-shadow(0 1px 3px #001426)}
+.ar #hint{display:flex;align-items:center;justify-content:center;gap:8px;min-height:43px;max-width:94vw;font-size:14px}
+.ar #hint svg{color:var(--gold);animation:wave 1.45s infinite;transform-origin:center bottom}
+@keyframes wave{0%,100%{transform:rotate(-12deg) translateX(-2px)}50%{transform:rotate(14deg) translateX(3px)}}
+.ar #hint.seen{box-shadow:inset 0 0 0 1px #ffe689,0 0 20px #ffe68966;color:#fff1bb}
+#privacy{font-size:12px;letter-spacing:.05em;color:#ecdcbf;margin:1px 0;max-width:96%}
+#status{color:#ffdfa1;line-height:1.7;font-size:13px}
+#helpAct{color:#ffe59e;min-height:44px}
+#soundRetry{position:absolute;bottom:calc(23% + 12px);left:50%;transform:translateX(-50%);background:#07182be6;padding:9px 17px;border-radius:24px;white-space:nowrap;color:#ffecb1}
+#heading,.logo,header{pointer-events:none}
+footer{padding-bottom:4px}
+@media(max-width:370px){.ar #hint{font-size:12px}}
+
 .ar header{justify-content:flex-end}.ar #effects{pointer-events:none}.ar footer{padding-top:40px;background:linear-gradient(transparent,#0008);bottom:0;padding-bottom:var(--bottom)}
 .ar #hint{padding:5px 15px;background:#031728aa;border-radius:30px}
 .ar #second{padding:0 12px;background:#031728aa;border-radius:22px}
@@ -56,7 +74,7 @@ article p{line-height:1.8;font-size:14px}article b{color:var(--gold)}article but
 @media(orientation:landscape) and (max-height:540px){#heading{display:none}#headline{display:none}#intro .logo{width:180px}footer{bottom:8px}#hint{font-size:11px}#second{position:absolute;left:70%;bottom:5px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<canvas id="sky"></canvas><canvas id="scene"></canvas>
+<canvas id="sky"></canvas><video id="feed" autoplay muted playsinline webkit-playsinline disablepictureinpicture hidden></video><canvas id="scene"></canvas>
 <main id="ui"><svg aria-hidden="true" style="position:absolute;width:0;height:0"><defs><filter id="logoAlpha" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.7 0 0 0 0"/></filter></defs></svg>
 <canvas id="effects"></canvas>
 <header><div class="logo"><img src="brand.png" alt="视＋AR SIGHT PLUS">
@@ -66,14 +84,14 @@ article p{line-height:1.8;font-size:14px}article b{color:var(--gold)}article but
 <path fill="#870f20" d="M54 17Q56 36 65 48L65 35Z"/><path d="M20 39Q28 24 40 18" stroke="#ff9e79" stroke-width="3"/>
 <path fill="#fff9dc" d="M7 46Q9 42 17 43Q40 39 64 43Q73 43 71 54Q72 63 64 62Q40 59 11 64Q1 64 3 55Q0 49 7 46Z"/>
 <circle fill="#fff9dc" cx="79" cy="42" r="12"/><path fill="#efe0ba" d="M3 57Q30 57 71 54Q72 63 64 62Q40 59 11 64Q4 64 3 57"/>
-</svg></div><button class="round" id="music" aria-label="关闭音乐"></button><button id="help" class="round" aria-label="玩法说明"></button><button id="exit" class="round" aria-label="退出 AR" hidden></button></header>
+</svg></div><button class="round" id="music" aria-label="关闭声音"></button><button id="help" class="round" aria-label="玩法说明"></button><button id="exit" class="round" aria-label="退出相机" hidden></button></header>
 <div id="heading"><h1>Merry Christmas</h1><div class="kicker">圣诞奇遇</div></div>
-<footer><div id="hint" aria-live="polite"></div><button class="cta" id="act"></button><button id="second"></button></footer>
+<footer><div id="hint" aria-live="polite"></div><button class="cta" id="act"></button><div id="privacy">需开启后置摄像头 · 画面仅在本机处理</div><button id="second"></button></footer>
 <div id="loading">
 <canvas id="flakes"></canvas><div id="intro"><div id="headline">Merry Christmas</div>
 <div id="tokens"></div><div id="meter"><div id="bar"></div></div><div id="loadrow"><span id="stage">正在收集冬夜星光</span><span id="percent">0%</span></div></div>
 <button id="skip" hidden>跳过片头 ›</button></div>
-<div id="cover" hidden><article role="dialog" aria-modal="true" aria-labelledby="title"><h2 id="title">圣诞魔法指南</h2><div id="details"></div><button class="cta" id="ok">知道了</button><button id="close" hidden>返回</button></article></div>
-<div id="toast" hidden role="status"></div>
+<div id="cover" hidden><article role="dialog" aria-modal="true" aria-labelledby="title"><h2 id="title">圣诞魔法指南</h2><div id="details"></div><div id="status"></div><button id="helpAct" hidden></button><button class="cta" id="ok">知道了</button><button id="close" hidden>返回</button></article></div>
+<button id="soundRetry" hidden>轻触恢复声音</button><div id="toast" hidden role="status"></div>
 </main>
-<script src="app.js"></script></html>
+<script src="app.js?v=cam-3"></script></html>

@@ -90,7 +90,7 @@ export function night(sky,fx,splash){
   else if(lit>=next&&!reduce){
    if(!next)burst(w*.77,h*.34)
    burst((rand()<.5?.14+rand()*.19:.67+rand()*.18)*w,(.12+rand()*.54)*h,94)
-   next=lit+(lit%32<16?.48:.34)
+   next=lit+(lit%75.86<31?.48:.34)
   }
   a.globalCompositeOperation='lighter';a.lineCap='round'
   for(let p of particles){

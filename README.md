@@ -1,31 +1,28 @@
 # 视＋AR · 圣诞奇遇
 
-[手机打开圣诞奇遇](https://xiafeng1213123123.github.io/sightplus-christmas-ar/) · [下载项目源码](https://github.com/xiafeng1213123123/sightplus-christmas-ar/archive/refs/heads/main.zip)
+[手机打开圣诞奇遇](https://xiafeng1213123123.github.io/sightplus-christmas-ar/?release=cam-3) · [下载项目源码](https://github.com/xiafeng1213123123/sightplus-christmas-ar/archive/refs/heads/main.zip)
 
-## 手机体验
+用手机竖屏打开网页，点击「开启圣诞魔法」，允许使用后置摄像头。无需扫描地面。将镜头对准一片空地，圣诞树会自动出现。可单指拖动、双指缩放，点击右上角问号可以让树回到中央。
 
-把 docs 文件夹内的全部文件按原目录结构部署到 HTTPS 静态网站，入口为 index.html。推荐用支持 ARCore 的安卓手机在 Chrome 顶层页面打开，并允许相机和增强现实权限。文件管理器、普通局域网 HTTP 链接和聊天软件的内置浏览器不适合用来验收空间 AR。
+1. 把空着的手伸到后置镜头前，张开手掌。看到掌心周围的金色星光后，横向挥过约三分之一屏幕。礼物将伴随弹出声和星光音效出现。
+2. 停稳约一秒半，再挥一次。星光音效响起，灯带点亮，树体旋转，同时开始播放《圣诞快乐背景音乐》并绽放烟花。右上角音符控制音乐和音效。
+3. 点「再玩一次」重置互动。点右上角关闭按钮停止相机并返回首页。
 
-1. 品牌片头约 4.4 秒，进度显示的是开场动画进程。3D 场景首次绘制完毕后可跳过片头。手部识别模型在开启 AR 后单独加载。
-2. 点击「开启地面 AR」，将后置镜头对准前方约两米处的空地。缓慢移动手机，等金圈出现。识别依据是水平表面，桌面也可能出现定位圈，请自行确认金圈落在地面上。
-3. 点击「放置圣诞树」。树高约 1.62 米。拿稳手机，在树周围缓步走动，确认树底位置，必要时重新放置。
-4. 看到挥手提示后，将空着的手伸到后置镜头前，保证手掌完整入镜。张开手掌，横向挥过约三分之一画幅。礼物出现后停稳约一秒半，再挥动一次，灯光、旋转、烟花和配乐会一起启动。
-5. 音符按钮控制静音，「再玩一次」重置礼盒和灯光并保留树的位置，「重新放置」返回地面扫描，右上角关闭按钮退出 AR。
+## 使用提示
 
-## 能力边界
+- 优先使用手机系统浏览器的 HTTPS 页面。拒绝相机权限后可重试，或主动选择「3D 预览」用按钮体验。应用内浏览器的相机、视频内联播放和传感器权限取决于宿主。建议用系统浏览器重新打开受限的页面。
+- 采用后置实景加三维叠加。支持方向传感器的设备上，授权后轻转手机可获得有限视差。没有平面检测、空间锚定、真实距离测量或绕行定位。手掌前景通过关键点近似绘制。
+- 手势识别使用本地 MediaPipe 模型，同一条相机视频流同时用于背景和手部检测，无需 WebXR 或 ARCore。无需麦克风，应用不保存或上传相机画面。首次访问需加载模型和 WASM。若识别失败，可从问号中重试或选择辅助操作。
+- 片头根据场景、音频和手势模型的准备进度推进。可跳过，慢速网络下剩余资源在后台继续加载。系统开启减少动态效果时，旋转减速并关闭烟花。
+- 音频加载失败会自动重试。若浏览器中断了声音，按「轻触恢复声音」。背景音乐文件为用户提供的 MP3，约 75.86 秒，第二次挥手后循环播放。两段音效由 Sound 生成，已调整音量。
 
-- 需要 WebGL 2。网页通过 WebXR immersive-ar、hit-test 和 dom-overlay 完成空间放置。支持 anchors 时使用空间锚点，缺少锚点时保留本次会话内的局部空间坐标，可能发生漂移。退出后不保留位置。未实现真实物体遮挡或地面语义分割。
-- 挥手识别依赖 WebXR camera-access 原始画面授权。画面在本机降采样，通过 MediaPipe Hand Landmarker 判断手掌移动。应用不上传、不保存相机画面。灯光开启后暂停推理。手部资源包含约 7.8 MB 模型和约 9.6 MB 的一份 WASM 文件，首次访问的下载速度影响就绪时间。
-- 未提供相机纹理或模型加载失败时，仍可在 AR 中点按钮。未提供空间 AR 时，切换为独立的 3D 预览，左右拖动旋转、点击触发。系统开启减少动态效果时旋转减速并关闭烟花。
-- 静态服务需要正确返回 .mjs 的 JavaScript 类型、.wasm 的 application/wasm 类型。不要把丢失的资源重写成 HTML。请确保站点允许相机与 xr-spatial-tracking，不要把页面嵌入受限的 iframe。
-- 已在桌面 Edge 检查手机尺寸布局、模型初始化、模拟轨迹与模拟 XR 会话。发布前仍需在目标手机上实测定位稳定性、相机纹理朝向、不同光照下的误触率、声音和运行流畅度。未做微信、iPhone 和全机型兼容性保证。
+## 发布、开发与测试
 
-## 开发与资源
+GitHub Pages 从 main 分支的 docs 目录发布。静态主机需要通过 HTTPS 提供完整 docs 目录，并正确配置 .mjs 和 .wasm 媒体类型。
 
-docs 是可直接部署的完整静态目录，无需安装项目依赖。源码在 source 中，修改前请保留相邻的 docs 目录。使用 Node.js 22，在 source 内执行 npm ci 和 node build.cjs 即可重新打包。node test.cjs 和 node check.cjs 使用本机 Edge 做自动化检查，后者通过合成数据模拟 XR 接口，不会开启真实摄像头。
+使用 Node.js 22，在 source 目录执行 npm ci 和 node build.cjs。编译会更新 docs 下的应用、库、字体和页面。品牌图片、MP3 和 hand.task 保留在 docs 内。main.js 管理状态，view.js 处理视角与触控，hands.js 处理手势，sound.js 管理音频，tree.js 与 night.js 渲染树体和节日效果。
 
-- main.js 管理交互、WebXR 放置与声音，hands.js 负责相机采样与挥手检测，tree.js 生成树体和礼物，night.js 绘制星空、飘雪与烟花。
-- 视＋AR 标志由委托方提供，帽子作为独立 SVG 图层添加。树体为程序生成的三维几何与粒子。圣诞配乐由 Sound 生成，32 秒器乐版。
-- Three.js 采用 MIT 许可，Great Vibes 字体采用 SIL OFL 1.1。MediaPipe Tasks Vision 采用 Apache 2.0 许可。相关文件随 docs 附带。
-- 手部模型来源为 https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
-- 技术参考 https://developers.google.com/ar/develop/webxr 和 https://immersive-web.github.io/raw-camera-access/
+- node test.cjs 使用本地 Edge 测试拒绝授权、预览和音乐重试。额外传入 MediaPipe 测试图片 right_hands.jpg 的本地路径，可模拟两次挥手，执行实际手部检测并检查播放次序及相机释放。
+- node check.cjs 对线上页面执行资源一致性和预览播放检查。两项测试都不申请真实摄像头。真机测试还需覆盖环境亮度、摄像头视场、权限、性能和手机外放。
+- Three.js 采用 MIT 许可，Great Vibes 字体采用 SIL OFL 1.1。MediaPipe Tasks Vision 采用 Apache 2.0 许可。相关许可随 docs 提供。
+- [MediaPipe 手部模型](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) · [可选测试图片](https://storage.googleapis.com/mediapipe-assets/right_hands.jpg)
