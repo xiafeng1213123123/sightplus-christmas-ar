@@ -1,5 +1,5 @@
 const fs=require('fs'),esbuild=require('esbuild')
-let dir='../site/'
+let dir='../docs/'
 fs.mkdirSync('../outputs',{recursive:true})
 for(const a of ['song.mp3','brand.png','hand.task'])fs.copyFileSync(dir+a,a)
 fs.mkdirSync(dir,{recursive:true})

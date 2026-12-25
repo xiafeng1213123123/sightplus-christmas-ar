@@ -2,7 +2,7 @@ const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'
 const server=http.createServer((req,res)=>{
  let file=req.url.slice(1)||'index.html'
  if(!/^[a-zA-Z0-9.\/_-]+$/.test(file)||file.includes('..'))return res.writeHead(400).end()
- file=file==='hands.js'?file:'../site/'+file
+ file=file==='hands.js'?file:'../docs/'+file
  if(!fs.existsSync(file))return res.writeHead(404).end()
  res.setHeader('Content-Type',({'.html':'text/html;charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.png':'image/png','.woff2':'font/woff2','.mp3':'audio/mpeg'})[path.extname(file)]||'application/octet-stream');fs.createReadStream(file).pipe(res)
 })
