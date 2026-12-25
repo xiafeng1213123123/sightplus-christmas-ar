@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#031728"><title>视＋AR · 圣诞奇遇</title>
+<style>
+@font-face{font-family:Christmas;src:url(font.woff2)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--gold:#ffe3a2;--pale:#fff5d7;--ink:#08212c;--top:max(16px,env(safe-area-inset-top));--bottom:max(18px,env(safe-area-inset-bottom))}
+body{margin:0;overflow:hidden;background:#021323;color:var(--pale);font:15px/1.6 system-ui,"PingFang SC","Microsoft Yahei",sans-serif;user-select:none}
+#ui,canvas,#loading,#cover,#intro{position:fixed;inset:0;width:100%;height:100%;height:100dvh}
+canvas{pointer-events:none}#sky{background:radial-gradient(ellipse at 50% 64%,#17615f 0%,#0b3441 32%,#051b30 60%,#010b1c 100%)}
+#scene{touch-action:none;pointer-events:auto}#ui{pointer-events:none;text-align:center}
+button{color:inherit;cursor:pointer;pointer-events:auto;font:inherit;background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:transform .2s}
+button:active{transform:scale(.95)}button:focus-visible{outline:3px solid white;outline-offset:4px}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+header{position:absolute;top:var(--top);left:5%;right:5%;display:flex;align-items:center;gap:10px}
+.logo{position:relative;width:116px;margin-left:-16px;margin-right:auto;mix-blend-mode:screen}
+.logo img{filter:url(#logoAlpha);display:block;width:100%}
+.hat{position:absolute;width:29%;height:auto;left:9.7%;top:-14%;transform:rotate(-22deg);stroke:none}
+.round{width:40px;height:40px;border-radius:50%;background:#071c3090;border:1px solid #ffeac144;backdrop-filter:blur(12px)}
+.round svg{width:19px;height:19px}
+#heading{position:absolute;top:max(71px,10%);width:100%;color:var(--gold);text-shadow:0 1px 16px #ffbf5752}
+h1{font:400 min(13vw,7.1dvh)/1.2 Christmas,cursive;margin:0 0 2px;background:linear-gradient(#fffedf 20%,#ffda80 76%,#c58336);background-clip:text;color:transparent;padding:2px 0}
+.kicker{display:flex;align-items:center;justify-content:center;gap:12px;letter-spacing:.53em;padding-left:.53em;font:500 clamp(11px,1.5dvh,15px)/1.6 'Songti SC',SimSun,serif}
+.kicker:before,.kicker:after{content:'';width:52px;height:1px;background:linear-gradient(90deg,transparent,#e9c16b)}
+.kicker:after{transform:scaleX(-1)}
+footer{position:absolute;bottom:var(--bottom);width:100%;display:flex;flex-direction:column;align-items:center;gap:9px}
+#hint{font-size:13px;letter-spacing:.1em;text-shadow:0 1px 6px #000;color:#fff4d9}
+.cta{position:relative;height:53px;border-radius:32px;padding:0 29px;min-width:min(246px,78vw);font-size:16px;font-weight:650;letter-spacing:2px;color:#462605;background:linear-gradient(#ffefbf,#ffd381 76%,#efb65f);border:1px solid #fff6cc;box-shadow:0 0 26px #ffba5140,inset 0 0 0 3px #e69f3b38,0 3px 8px #0415224f}
+#second{min-height:34px;color:#fbe2ad;letter-spacing:1px;font-size:13px;text-shadow:0 1px 4px #000}
+#second svg{width:16px}#loading{pointer-events:auto;background:radial-gradient(ellipse at 50% 48%,#124945 0%,#062b37 30%,#041728 63%,#020b1c 96%);transition:opacity .65s}
+#intro{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:15px}
+#intro .logo{width:min(62vw,255px);margin:0;animation:appear .7s both}
+#intro .hat{animation:drop 1s .24s both}
+@keyframes drop{0%{transform:translate(-16px,-230px) rotate(-50deg);opacity:0}70%{transform:translateY(3px) rotate(-13deg);opacity:1}84%{transform:translateY(-7px) rotate(-26deg)}}
+@keyframes appear{0%{transform:scale(.8);opacity:0}}
+#headline{font:400 clamp(33px,9vw,52px)/1.25 Christmas;color:var(--gold);margin:0 0 4dvh}
+#meter{width:min(68vw,300px);position:relative;background:#ffe6a732;height:2px;border-radius:2px;margin:14px auto 0}
+#bar{width:0;height:100%;box-shadow:0 0 9px #ffb83d;background:var(--gold);position:relative}
+#bar:after{content:"✦";color:white;position:absolute;right:-9px;top:0;transform:translateY(-50%);font-size:21px;text-shadow:0 0 10px orange}
+#loadrow{display:flex;justify-content:space-between;width:min(68vw,300px);font-size:12px;color:var(--gold);letter-spacing:1.5px}
+#percent{font:italic 18px Georgia}#skip{position:absolute;right:5%;top:var(--top);font-size:13px;padding:8px 12px;color:#fff4daae}
+#tokens{display:flex;gap:18px;color:var(--gold)}#tokens svg{width:26px;height:26px;opacity:.26;transition:.4s}
+#tokens svg.lit{opacity:1;transform:translateY(-3px);filter:drop-shadow(0 0 5px orange)}
+#cover{pointer-events:auto;background:#0009;display:grid;place-items:center;padding:20px;backdrop-filter:blur(9px)}
+article{width:min(360px,100%);padding:25px;text-align:left;border-radius:25px;background:linear-gradient(165deg,#10404a,#061729);border:1px solid #ffd98b61;box-shadow:0 15px 75px #0005;max-height:90dvh;overflow:auto}
+article h2{text-align:center;font:400 23px serif;letter-spacing:.12em;color:var(--gold)}
+article p{line-height:1.8;font-size:14px}article b{color:var(--gold)}article button{width:100%;margin:12px auto 0}#close{min-height:38px}
+#toast{position:absolute;top:28%;left:50%;transform:translateX(-50%);width:max-content;max-width:85%;padding:10px 18px;background:#051426e8;border:1px solid #ffffff33;border-radius:24px;font-size:13px;pointer-events:none}
+.ar #heading,.ar #loading,.ar .logo{display:none}
+.ar header{justify-content:flex-end}.ar #effects{pointer-events:none}.ar footer{padding-top:40px;background:linear-gradient(transparent,#0008);bottom:0;padding-bottom:var(--bottom)}
+.ar #hint{padding:5px 15px;background:#031728aa;border-radius:30px}
+.ar #second{padding:0 12px;background:#031728aa;border-radius:22px}
+@media(max-height:720px){#heading{top:62px}.kicker{display:none}footer{gap:4px}.cta{height:46px}#second{min-height:30px}}
+@media(orientation:landscape) and (max-height:540px){#heading{display:none}#headline{display:none}#intro .logo{width:180px}footer{bottom:8px}#hint{font-size:11px}#second{position:absolute;left:70%;bottom:5px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<canvas id="sky"></canvas><canvas id="scene"></canvas>
+<main id="ui"><svg aria-hidden="true" style="position:absolute;width:0;height:0"><defs><filter id="logoAlpha" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.7 0 0 0 0"/></filter></defs></svg>
+<canvas id="effects"></canvas>
+<header><div class="logo"><img src="brand.png" alt="视＋AR SIGHT PLUS">
+<svg class="hat" viewBox="0 0 92 70" aria-hidden="true">
+<defs><linearGradient id="red"><stop stop-color="#b1101b"/><stop offset=".53" stop-color="#ff4937"/><stop offset="1" stop-color="#a3091b"/></linearGradient></defs>
+<path fill="url(#red)" d="M7 52Q14 24 40 8Q51 1 62 9Q78 19 81 38L70 42L56 28L65 50Z"/>
+<path fill="#870f20" d="M54 17Q56 36 65 48L65 35Z"/><path d="M20 39Q28 24 40 18" stroke="#ff9e79" stroke-width="3"/>
+<path fill="#fff9dc" d="M7 46Q9 42 17 43Q40 39 64 43Q73 43 71 54Q72 63 64 62Q40 59 11 64Q1 64 3 55Q0 49 7 46Z"/>
+<circle fill="#fff9dc" cx="79" cy="42" r="12"/><path fill="#efe0ba" d="M3 57Q30 57 71 54Q72 63 64 62Q40 59 11 64Q4 64 3 57"/>
+</svg></div><button class="round" id="music" aria-label="关闭音乐"></button><button id="help" class="round" aria-label="玩法说明"></button><button id="exit" class="round" aria-label="退出 AR" hidden></button></header>
+<div id="heading"><h1>Merry Christmas</h1><div class="kicker">圣诞奇遇</div></div>
+<footer><div id="hint" aria-live="polite"></div><button class="cta" id="act"></button><button id="second"></button></footer>
+<div id="loading">
+<canvas id="flakes"></canvas><div id="intro"><div id="headline">Merry Christmas</div>
+<div id="tokens"></div><div id="meter"><div id="bar"></div></div><div id="loadrow"><span id="stage">正在收集冬夜星光</span><span id="percent">0%</span></div></div>
+<button id="skip" hidden>跳过片头 ›</button></div>
+<div id="cover" hidden><article role="dialog" aria-modal="true" aria-labelledby="title"><h2 id="title">圣诞魔法指南</h2><div id="details"></div><button class="cta" id="ok">知道了</button><button id="close" hidden>返回</button></article></div>
+<div id="toast" hidden role="status"></div>
+</main>
+<script src="app.js"></script></html>

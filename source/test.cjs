@@ -1,0 +1,20 @@
+const {chromium}=require('playwright-core'),path=require('path')
+;(async()=>{
+ const b=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader']})
+ try{
+ const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1.5})
+ p.setDefaultTimeout(10000)
+ p.on('pageerror',e=>console.log('ERR',e.message.slice(0,200)));p.on('console',m=>console.log(m.type(),m.text().slice(0,180)))
+ await p.goto('file:///'+path.resolve('../outputs/圣诞奇遇-3D预览.html').split('\\').join('/'))
+ const snap=async name=>p.screenshot({path:name+'.png',timeout:15000})
+ await p.waitForTimeout(1700);await snap('load')
+ await p.locator('#loading').waitFor({state:'hidden',timeout:15000})
+ await snap('first')
+ await p.locator('#act').click();await p.waitForTimeout(1400);await snap('gift')
+ await p.locator('#act').click();await p.waitForTimeout(1600);await snap('final')
+ console.log(await p.locator('footer').innerText())
+ await p.locator('#act').click(); await p.setViewportSize({width:1440,height:840});await p.waitForTimeout(500);await snap('desktop')
+ await p.setViewportSize({width:375,height:667});await p.waitForTimeout(500);await snap('small')
+ await p.locator('#help').click();await p.locator('#ok').click();await p.locator('#second').click();console.log(await p.locator('#title').innerText())
+ }finally{await b.close()}
+})()

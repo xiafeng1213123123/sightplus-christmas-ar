@@ -1,0 +1,10 @@
+node_modules/
+outputs/
+source/*.png
+source/*.mp3
+source/*.task
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
