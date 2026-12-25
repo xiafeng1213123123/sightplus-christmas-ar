@@ -35,7 +35,7 @@ server.listen(0,'127.0.0.1',async()=>{
  const address='http://127.0.0.1:'+server.address().port
  let b
  try{
- b=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader']})
+ b=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']})
  for(const degraded of (process.argv[3]==='full'?[false]:process.argv[3]==='light'?[true]:[true,false])){
  slow=degraded;requests=[]
  const context=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1.5})
@@ -52,7 +52,10 @@ server.listen(0,'127.0.0.1',async()=>{
  const snap=name=>p.screenshot({path:path.resolve(__dirname,name+'.png')})
  await p.locator('#act').waitFor()
  console.log('ready, ms',Math.round(await p.evaluate(()=>performance.now())),requests)
- assert(!requests.includes('hand.task')&&!requests.includes('song.m4a'))
+ assert(!requests.includes('hand.task'))
+ await p.waitForFunction(()=>document.querySelector('#song').currentTime>.15)
+ assert(requests.includes('song.m4a'))
+ console.log('autoplay before any tap',await p.evaluate(()=>document.querySelector('#song').currentTime))
  if(!slow)await p.waitForSelector('#quick',{state:'hidden'})
  await snap(slow?'fast':'opening')
  if(photo){
@@ -65,18 +68,20 @@ server.listen(0,'127.0.0.1',async()=>{
   async function wave(dir){
    await p.evaluate(dir=>{let then=performance.now()
     function tick(t){
-     const i=Math.min((t-then)/820,1)
-     window.handX=dir===1?.32+.36*i:.68-.36*i
+     const i=Math.min((t-then)/480,1)
+     window.handX=dir===1 ? .32+.225*i : .545-.225*i
      if(i<1)requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
    },dir)
   }
 
+  const before=await p.evaluate(()=>document.querySelector('#song').currentTime)
   await wave(1)
   await p.waitForFunction(()=>window.played.some(x=>x[0]>.3&&x[0]<.5))
   await wait(2000);await snap(slow?'fastgift':'gifts')
-  assert(await p.evaluate(()=>document.querySelector('#song').paused))
+  const after=await p.evaluate(()=>document.querySelector('#song').currentTime)
+  assert(after>before+1)
   await wave(-1)
   await p.waitForSelector('#act:visible')
   console.log('after wave 2',await p.locator('footer').innerText())
@@ -84,6 +89,7 @@ server.listen(0,'127.0.0.1',async()=>{
   console.log(requests,await p.evaluate(()=>{let a=document.querySelector('#song');return [a.src,a.currentTime,a.readyState,a.networkState,a.paused,a.error?.message,document.querySelector('#soundRetry').hidden]}))
   await p.waitForFunction(()=>document.querySelector('#song').currentTime>.2)
   console.log('playing',await p.evaluate(()=>{const a=document.querySelector('#song');return [a.currentTime,a.duration,a.buffered.end(0),window.played]}))
+  assert(await p.evaluate(()=>document.querySelector('#song').currentTime)>after+1)
   if(slow)assert(await p.evaluate(()=>document.querySelector('#song').buffered.end(0)<73))
   await snap(slow?'fastlit':'lit')
   await click('music');assert(await p.evaluate(()=>document.querySelector('#song').paused))
@@ -118,6 +124,32 @@ server.listen(0,'127.0.0.1',async()=>{
    console.log('Model reused with no second download')
    await click('exit')
   }
+ }
+ if(!slow){
+  const denied=await context.newPage()
+  await denied.addInitScript(require('./camera-fixture.cjs'),!!photo)
+  await denied.addInitScript(()=>{
+   const play=HTMLMediaElement.prototype.play
+   HTMLMediaElement.prototype.play=function(){
+    if(this.id==='song'&&!navigator.userActivation.hasBeenActive)return Promise.reject(new DOMException('tap needed','NotAllowedError'))
+    return play.call(this)
+   }
+  })
+  await denied.goto(address,{waitUntil:'domcontentloaded'})
+  await denied.waitForSelector('#soundRetry:visible')
+  await denied.screenshot({path:path.resolve(__dirname,'blocked.png')})
+  await denied.locator('#act').tap()
+  await denied.waitForFunction(()=>document.querySelector('#song').currentTime>.15)
+  assert(!await denied.locator('#soundRetry').isVisible())
+  if(photo){
+   await denied.waitForSelector('#manual:visible')
+   await denied.locator('#manual').tap()
+   await denied.waitForTimeout(1250)
+   await denied.locator('#manual').tap()
+   await denied.waitForSelector('#act:visible')
+  }
+  console.log('PASS autoplay blocked, unlock on tap, manual progression')
+  await denied.close()
  }
  assert.deepEqual(errors,[]);console.log('PASS',slow?'slow':'full')
  await context.close()

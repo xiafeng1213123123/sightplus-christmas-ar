@@ -66,6 +66,8 @@ function ui(){
  $('exit').hidden=home;$('privacy').hidden=!home
  $('second').hidden=!home
  $('second').innerHTML='先看 3D 预览'+icon('next')
+ $('manual').hidden=!live||active
+ $('manual').innerHTML=icon(step?'star':'gift')+(step?'轻触点亮圣诞树':'轻触变出礼物')
  $('act').hidden=live&&!active
  $('act').disabled=asking
  $('act').innerHTML=home?icon('camera')+'开启圣诞魔法':asking?'正在打开后置相机…':icon(['gift','star','again'][step])+['变出圣诞礼物','点亮圣诞树','再玩一次'][step]
@@ -73,18 +75,18 @@ function ui(){
  $('hint').hidden=home
  $('hint').innerHTML=asking?'请在浏览器中允许相机访问':active?'圣诞快乐，愿你的心愿闪闪发光':
   !live?'3D 预览 · 左右滑动旋转圣诞树':
-  icon('palm')+(seen?(step?'再挥一次，点亮圣诞树':'已感应动作，左右挥一挥'):(step?'停一下，再挥手点亮圣诞树':'在后置镜头前挥手，变出礼物'))
+  icon('palm')+(seen?(step?'感应到动作，再挥一次':'已感应动作，左右挥一挥'):(step?'停一下，再挥手点亮圣诞树':'在后置镜头前左右挥手'))
  $('heading').querySelector('.kicker').textContent=active?'圣诞快乐':'圣诞奇遇'
 }
 function reset(){
- step=0;seen=false;begin=noHandAt=now();lock=begin+.68;hands.reset();art.clear();audio.play(0);ui()
+ step=0;seen=false;begin=noHandAt=now();lock=begin+(mode==='live'?0:.3);hands.reset();art.clear();audio.play(0);ui()
 }
 function advance(p){
  const t=now()
  if(t<lock||!$('cover').hidden||!['live','preview'].includes(mode))return
  if(step===2){reset();return}
  if(step===0){
-  hands.reset();giftAt=t;step=1;lock=t+1.2;noHandAt=t
+  hands.reset();seen=false;giftAt=t;step=1;lock=t+1;noHandAt=t
   if(!reduced)art.burst(innerWidth*(p?.x??.5),innerHeight*(p?.y??.52),82,.72)
  }else{step=2;litAt=t;lock=t+.75;seen=false;clearTimeout(aiTimer);hands.stop()}
  audio.play(step);ui()
@@ -100,7 +102,7 @@ function dialog(title,text,accept='知道了',action,extra,more){
 $('close').onclick=closeDialog
 $('help').onclick=()=>{
  const live=mode==='live'
- const info='<p><b>一手拿手机，另一只手入镜</b><br>让手掌完整出现在后置相机里，横向挥过约三分之一屏幕。金色星光表示感应到了动作。尽量握稳手机，避免背景中有人快速经过。</p><p><b>先送礼物，再点灯</b><br>礼盒出现后，停稳约一秒半，再挥一次。灯光、音乐和烟花将一起开启。</p><p>实景模式下单指拖动、双指缩放。转动手机可模拟视角变化。画面只在本机处理。</p>'
+ const info='<p><b>一手拿手机，另一只手入镜</b><br>让手掌完整出现在后置相机里，横向挥过约三分之一屏幕。金色星光表示感应到了动作。尽量握稳手机，避免背景中有人快速经过。</p><p><b>先送礼物，再点灯</b><br>礼盒出现后，停稳约一秒半，再挥一次。灯光、旋转和烟花将一起开启。打开网页时会尝试播放背景音乐，如果没有声音，请轻触播放音乐。</p><p>实景模式下单指拖动、双指缩放。转动手机可模拟视角变化。画面只在本机处理。</p>'
  if(!live){dialog('圣诞魔法指南',info);return}
  dialog('圣诞魔法指南',info,'让树回到中央',()=>view.center(),
  step===0?'辅助操作 · 变出礼物':'辅助操作 · 点亮圣诞树',step<2?()=>{audio.unlock();advance()}:null)
@@ -150,6 +152,7 @@ $('act').onclick=()=>{
  if(mode==='start')openCamera()
  else if(mode==='preview'||step===2){audio.unlock();advance();if(mode==='live'&&step===0)enhance()}
 }
+$('manual').onclick=()=>{if(mode==='live'&&step<2){audio.unlock();advance()}}
 $('second').onclick=preview
 $('exit').onclick=leave
 $('music').onclick=()=>{
@@ -164,7 +167,7 @@ document.addEventListener('visibilitychange',()=>{
  audio.visible();hands.reset()
  if(mode==='live'&&!document.hidden)streamView.play().catch(()=>{if(mode==='live')cameraProblem('NotReadableError')})
 })
-window.addEventListener('pagehide',()=>{leave();audio.play(0)})
+window.addEventListener('pagehide',()=>{leave();audio.visible()})
 ui()
 function frame(ms){
  const t=ms/1000,dt=Math.min(.06,Math.max(0,t-prev));prev=t;clock+=dt
@@ -174,7 +177,7 @@ function frame(ms){
    const p=hands.detect(ms,view.turning(ms))
    if(p?.wave)advance(p)
   }catch{hands.fail();seen=false;ui()}
-  if(t-noHandAt>12&&!seen){toast('请握稳手机，横向挥手 · 问号里有辅助操作');noHandAt=t+25}
+  if(t-noHandAt>12&&!seen){toast('握稳手机，试试横向挥手或轻触下方按钮');noHandAt=t+25}
  }
  const lit=step===2?t-litAt:-1,gift=step?t-giftAt:-1
  const growth=reduced?1:1-Math.pow(1-Math.min(elapsed/1.3,1),3)

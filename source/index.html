@@ -32,7 +32,7 @@ footer{position:absolute;bottom:var(--bottom);width:100%;display:flex;flex-direc
 #second svg{width:16px}header .hat{animation:drop .8s .1s both}
 @keyframes drop{0%{transform:translateY(-60px) rotate(-60deg)}68%{transform:translateY(3px) rotate(-12deg)}}
 @keyframes appear{0%{transform:scale(.9);opacity:0}}
-#buffer{position:absolute;top:calc(var(--top) + 50px);left:50%;transform:translateX(-50%);color:#fff1c7;font-size:13px;background:#021323bf;padding:4px 12px;border-radius:22px}
+#buffer{position:absolute;top:30%;left:50%;transform:translateX(-50%);color:#fff1c7;font-size:13px;background:#021323bf;padding:4px 12px;border-radius:22px}
 #cover{pointer-events:auto;background:#0009;display:grid;place-items:center;padding:20px;backdrop-filter:blur(9px)}
 article{width:min(360px,100%);padding:25px;text-align:left;border-radius:25px;background:linear-gradient(165deg,#10404a,#061729);border:1px solid #ffd98b61;box-shadow:0 15px 75px #0005;max-height:90dvh;overflow:auto}
 article h2{text-align:center;font:400 23px serif;letter-spacing:.12em;color:var(--gold)}
@@ -49,10 +49,13 @@ article p{line-height:1.8;font-size:14px}article b{color:var(--gold)}article but
 .ar #hint svg{color:var(--gold);animation:wave 1.45s infinite;transform-origin:center bottom}
 @keyframes wave{0%,100%{transform:rotate(-12deg) translateX(-2px)}50%{transform:rotate(14deg) translateX(3px)}}
 .ar #hint.seen{box-shadow:inset 0 0 0 1px #ffe689,0 0 20px #ffe68966;color:#fff1bb}
+#manual{font-size:13px;min-height:40px;padding:0 18px;border-radius:24px;color:#ffedba;background:#041729bd;border:1px solid #ebd18c61}
 #privacy{font-size:12px;letter-spacing:.05em;color:#ecdcbf;margin:1px 0;max-width:96%}
 #status{color:#ffdfa1;line-height:1.7;font-size:13px}
 #helpAct{color:#ffe59e;min-height:44px}
-#soundRetry{position:absolute;bottom:calc(23% + 12px);left:50%;transform:translateX(-50%);background:#07182be6;padding:9px 17px;border-radius:24px;white-space:nowrap;color:#ffecb1}
+#soundRetry{height:40px;font-size:13px;background:#07182be6;padding:0 12px;border:1px solid #ffeac166;border-radius:24px;white-space:nowrap;color:#ffecb1}
+#soundRetry:not([hidden])+#music{display:none}
+@media(max-width:370px){header{gap:6px}.logo{width:98px}#soundRetry{font-size:12px;padding:0 7px}}
 #heading,.logo,header{pointer-events:none}
 footer{padding-bottom:4px}
 @media(max-width:370px){.ar #hint{font-size:12px}}
@@ -65,7 +68,7 @@ footer{padding-bottom:4px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <canvas id="sky"></canvas><video id="feed" autoplay muted playsinline webkit-playsinline disablepictureinpicture hidden></video><canvas id="quick"></canvas><canvas id="scene"></canvas>
-<audio id="song" preload="none" playsinline loop hidden></audio><main id="ui"><svg aria-hidden="true" style="position:absolute;width:0;height:0"><defs><filter id="logoAlpha" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.7 0 0 0 0"/></filter></defs></svg>
+<audio id="song" preload="auto" playsinline loop hidden></audio><main id="ui"><svg aria-hidden="true" style="position:absolute;width:0;height:0"><defs><filter id="logoAlpha" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.7 0 0 0 0"/></filter></defs></svg>
 <canvas id="effects"></canvas>
 <header><div class="logo"><img src="__BRAND__" alt="视＋AR SIGHT PLUS">
 <svg class="hat" viewBox="0 0 92 70" aria-hidden="true">
@@ -74,11 +77,11 @@ footer{padding-bottom:4px}
 <path fill="#870f20" d="M54 17Q56 36 65 48L65 35Z"/><path d="M20 39Q28 24 40 18" stroke="#ff9e79" stroke-width="3"/>
 <path fill="#fff9dc" d="M7 46Q9 42 17 43Q40 39 64 43Q73 43 71 54Q72 63 64 62Q40 59 11 64Q1 64 3 55Q0 49 7 46Z"/>
 <circle fill="#fff9dc" cx="79" cy="42" r="12"/><path fill="#efe0ba" d="M3 57Q30 57 71 54Q72 63 64 62Q40 59 11 64Q4 64 3 57"/>
-</svg></div><button class="round" id="music" aria-label="关闭声音"></button><button id="help" class="round" aria-label="玩法说明"></button><button id="exit" class="round" aria-label="退出相机" hidden></button></header>
+</svg></div><button id="soundRetry" hidden>轻触播放音乐</button><button class="round" id="music" aria-label="关闭声音"></button><button id="help" class="round" aria-label="玩法说明"></button><button id="exit" class="round" aria-label="退出相机" hidden></button></header>
 <div id="heading"><h1>Merry Christmas</h1><div class="kicker">圣诞奇遇</div></div>
-<footer><div id="hint" aria-live="polite"></div><button class="cta" id="act">开启圣诞魔法</button><div id="privacy">需开启后置摄像头 · 画面仅在本机处理</div><button id="second"></button></footer>
+<footer><div id="hint" aria-live="polite"></div><button id="manual" hidden></button><button class="cta" id="act">开启圣诞魔法</button><div id="privacy">需开启后置摄像头 · 画面仅在本机处理</div><button id="second"></button></footer>
 <div id="buffer" hidden role="status">音乐缓冲中…</div>
 <div id="cover" hidden><article role="dialog" aria-modal="true" aria-labelledby="title"><h2 id="title">圣诞魔法指南</h2><div id="details"></div><div id="status"></div><button id="helpAct" hidden></button><button class="cta" id="ok">知道了</button><button id="close" hidden>返回</button></article></div>
-<button id="soundRetry" hidden>轻触恢复声音</button><div id="toast" hidden role="status"></div>
+<div id="toast" hidden role="status"></div>
 </main>
 <script>/*BOOT*/</script></html>

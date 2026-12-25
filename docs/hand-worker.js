@@ -7,8 +7,8 @@ self.onmessage=async ({data})=>{
    const wasm=await FilesetResolver.forVisionTasks(new URL('wasm',self.location.href).href)
    model=await HandLandmarker.createFromOptions(wasm,{
     baseOptions:{modelAssetPath:new URL('hand.task',self.location.href).href},
-    runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.52,
-    minTrackingConfidence:.48,minHandPresenceConfidence:.52
+    runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.39,
+    minTrackingConfidence:.4,minHandPresenceConfidence:.4
    })
    postMessage({ready:true});return
   }

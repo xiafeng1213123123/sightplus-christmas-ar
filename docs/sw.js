@@ -1,6 +1,6 @@
 const base=new URL(self.registration.scope)
 const prefix='sightplus-christmas-'+base.pathname+'-'
-const cacheName=prefix+'eeb89af2a680c3d3'
+const cacheName=prefix+'b2b4ca30111bcb21'
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const keys=await caches.keys()

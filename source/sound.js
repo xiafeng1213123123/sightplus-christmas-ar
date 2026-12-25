@@ -2,18 +2,18 @@
 export function sound(onRetry,onBuffer){
  const song=document.getElementById('song'),buffers={},nodes=new Set()
  const clips={gift:'__GIFT__',lights:'__LIGHTS__'}
- let ac,muted=false,epoch=0,current=0,unlocked=false,primed=false,blocked=false
+ let ac,muted=false,epoch=0,unlocked=false,blocked=false
  let retries=0,watchdog,retry,stall,attempt=0
  const useAAC=!!song.canPlayType('audio/mp4; codecs="mp4a.40.2"')
  let aac=useAAC
  const url=()=>aac?'song.m4a?v=fast4':'song.mp3?v=fast4'
- const wanted=()=>current===2&&!muted&&!document.hidden
+ const wanted=()=>!muted&&!document.hidden
  function clear(){
   clearTimeout(watchdog);clearTimeout(retry);clearTimeout(stall)
   onBuffer(false)
  }
  function error(){
-  clear();blocked=true;onRetry(!muted)
+  clear();retry=null;blocked=true;onRetry(!muted)
  }
  function watch(){
   clearTimeout(watchdog)
@@ -66,11 +66,8 @@ export function sound(onRetry,onBuffer){
  })
  function unlock(){
   if(muted)return
-  // Only a real tap primes the playback element. Never play music during wave one.
-  if(!primed){
-   primed=true;song.loop=true;song.preload='auto';song.volume=.85
-   song.src=url()
-   try{song.play()?.catch(()=>{});song.pause()}catch{}
+  if(blocked||song.paused||song.error){
+   blocked=false;retries=0;onRetry(false);stream(!!song.error)
   }
   try{
    ac??=new (window.AudioContext||window.webkitAudioContext)()
@@ -89,44 +86,51 @@ export function sound(onRetry,onBuffer){
  async function effect(k,delay,volume,rate=1){
   const id=epoch,clip=await buffers[k]
   if(id!==epoch||muted)return
-  if(!clip||ac?.state!=='running'){if(current===1)error();return}
+  if(!clip||ac?.state!=='running')return
   const n=ac.createBufferSource(),gain=ac.createGain()
   gain.gain.value=volume;n.playbackRate.value=rate;n.buffer=clip
   n.connect(gain);gain.connect(ac.destination);nodes.add(n)
   n.onended=()=>{nodes.delete(n);n.disconnect();gain.disconnect()}
   n.start(ac.currentTime+delay)
  }
- function stop(){
-  epoch++;attempt++;clear();retry=null;retries=0;blocked=false;onRetry(false)
-  song.pause()
+ function stopEffects(){
+  epoch++
   for(const n of nodes){try{n.stop()}catch{}n.disconnect()}
   nodes.clear()
  }
+ function pause(){
+  stopEffects();attempt++;clear();retry=null;retries=0
+  song.pause()
+ }
+ // Wave state changes affect short sound effects only. Keep the song's position.
  function play(step){
-  stop();current=step
-  if(primed&&song.currentTime)try{song.currentTime=0}catch{}
+  stopEffects()
   if(!step||muted)return
   if(step===1){
    effect('gift',0,.86);effect('gift',.23,.69,1.12);effect('gift',.48,.57,1.24)
    effect('lights',.08,.32,1.62)
-  }else{
-   effect('lights',0,.8)
-   stream(!!song.error)
-  }
+  }else effect('lights',0,.8)
  }
  function resume(){
-  muted=false;blocked=false;retries=0;onRetry(false);unlock()
-  if(current===2)stream(!!song.error)
-  else if(current===1)ac?.resume().then(()=>{if(current===1)play(1)}).catch(error)
+  muted=false;unlock()
  }
  function toggle(){
-  if(blocked||muted)resume()
-  else{muted=true;stop()}
+  if(muted||blocked||song.paused)resume()
+  else{muted=true;pause()}
   return muted
  }
  function visible(){
-  if(document.hidden){stop();ac?.suspend().catch(()=>{})}
-  else if(!muted&&primed){ac?.resume().catch(()=>{});if(wanted())stream(!!song.error)}
+  if(document.hidden){pause();ac?.suspend().catch(()=>{})}
+  else if(!muted){ac?.resume().catch(()=>{});stream(!!song.error)}
  }
+ // A browser can reject audible autoplay. Retry synchronously inside a real gesture.
+ function gesture(e){
+  if(e.target?.closest?.('#music,#soundRetry')||muted)return
+  if(!unlocked||ac?.state!=='running'||song.paused||blocked)unlock()
+ }
+ for(const event of ['click','touchend','keydown'])document.addEventListener(event,gesture,{capture:true,passive:true})
+ song.preload='auto';song.loop=true;song.volume=.85
+ song.src=url()
+ stream()
  return {play,unlock,toggle,resume,visible,buffered:()=>song.readyState>=3}
 }
