@@ -1,9 +1,9 @@
 const tau=2*Math.PI,rand=Math.random
-export function night(sky,fx,splash){
- const border=document.createElement("canvas")
+export function night(sky,fx){
+
  let w,h,u,particles=[],next=0
  const snow=Array.from({length:180},()=>[rand(),rand(),rand()**3,rand()*6])
- const c=sky.getContext('2d'),f=fx.getContext('2d'),s=splash.getContext('2d')
+ const c=sky.getContext('2d'),f=fx.getContext('2d')
  function dot(c,x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill()}
  function cross(c,x,y,r){
   c.save();c.translate(x,y)
@@ -16,36 +16,7 @@ export function night(sky,fx,splash){
  function resize(){
   w=innerWidth;h=innerHeight;u=Math.min(1.55,h/820,w/390)
   const d=Math.min(2,devicePixelRatio)
-  for(let ctx of [c,s,f]){ctx.canvas.width=w*d;ctx.canvas.height=h*d;ctx.scale(d,d)}
-  // A small, lantern-lit village sits beneath the brand during the prelude.
-  border.width=w*d;border.height=h*d
-  const v=border.getContext('2d');v.scale(d,d)
-  for(let j=0;j<3;j++){
-   const top=x=>h*(.85+j*.052+.034*Math.sin(4*x/w+j*2.7))
-   v.fillStyle=['#0d3040','#0b2434','#041423'][j]
-   v.beginPath();v.moveTo(0,h)
-   for(let x=0;x<w+3;x+=2)v.lineTo(x,top(x))
-   v.lineTo(w,h);v.fill()
-   if(j===1)for(let q=0;q<5;q++){
-    let x=w*(.29+q*.105),y=top(x)+4,b=(18+rand()*14)*u
-    v.fillStyle='#061a28';v.fillRect(x-b/2,y-b*.68,b,b*.89)
-    v.beginPath();v.moveTo(x-b*.7,y-b*.6);v.lineTo(x,y-b*1.2);v.lineTo(x+b*.7,y-b*.6);v.fill()
-    v.strokeStyle='#8ca1a7';v.lineWidth=1.6;v.stroke()
-    v.fillStyle='#ffca65';v.shadowBlur=9;v.shadowColor='#ffbf45'
-    for(let m=-1;m<2;m++)v.fillRect(x+m*b*.28-1,y-b*.48,2.4*u,4*u)
-    v.shadowBlur=0;v.fillStyle='#0b2434'
-   }
-   for(let i=0;i<w*.15;i++){
-    let x=rand()*w,H=(.02+rand()**2*.155)*h
-    if(x>w*.21&&x<w*.79)continue
-    v.beginPath()
-    for(let k=0;k<4;k++){
-     let r=H*(.08+k*.034)
-     v.moveTo(x-r,top(x)-H*(.61-k*.21));v.lineTo(x,top(x)-H*(1-k*.2));v.lineTo(x+r,top(x)-H*(.61-k*.21))
-    }
-    v.fill()
-   }
-  }
+  for(let ctx of [c,f]){ctx.canvas.width=w*d;ctx.canvas.height=h*d;ctx.scale(d,d)}
   for(let i=0;i<w*h/1300;i++)dot(c,rand()*w,rand()*h*.85,rand()**4*1.1+.25,rand()<.6?'#fff5c985':'#b1fffa88')
   for(let i=0;i<28;i++)cross(c,rand()*w,rand()*h*.83,u*(2+rand()**2*9))
   // Receding snowy hills and the edges of the forest.
@@ -76,14 +47,13 @@ export function night(sky,fx,splash){
    particles.push({x,y,vx:Math.cos(a)*vel,vy:Math.sin(a)*vel,life:.72+rand()*.76,t:0,col:rand()<.23?'#fff9cf':col})
   }
  }
- function draw(t,dt,loading,lit,reduce){
-  const a=loading?s:f;a.clearRect(0,0,w,h)
-  if(loading)a.drawImage(border,0,0,w,h)
+ function draw(t,dt,lit,reduce){
+  const a=f;a.clearRect(0,0,w,h)
+
   for(let [X,Y,z,v] of snow){
    let x=X*w+Math.sin(t*.55+v)*18*u,y=(Y*h+t*(13+z*49))%h
    a.globalAlpha=.42+.28*Math.sin(t*1.6+v)
-   if(loading&&z>.86)cross(a,x,y,(z-.76)*36*u)
-   else dot(a,x,y,(.68+z*2.35)*u,v<1.1?'#ffda7e':'#f3ffff')
+   dot(a,x,y,(.68+z*2.35)*u,v<1.1?'#ffda7e':'#f3ffff')
   }
   a.globalAlpha=1
   if(lit<0)next=0

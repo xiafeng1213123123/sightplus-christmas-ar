@@ -1,3 +1,4 @@
+import {motion} from './motion.js'
 // Match the exact center crop used by object-fit:cover on the visible video.
 export function crop(video,w,h){
  const vw=video.videoWidth,vh=video.videoHeight,scale=Math.max(w/vw,h/vh)
@@ -29,29 +30,72 @@ export function waveDetector(){
   return p
  }
 }
-export async function detector(){
- const {FilesetResolver,HandLandmarker}=await import('./vision_bundle.mjs')
- const wasm=await FilesetResolver.forVisionTasks('./wasm')
- return HandLandmarker.createFromOptions(wasm,{baseOptions:{modelAssetPath:'./hand.task'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.52,minTrackingConfidence:.48,minHandPresenceConfidence:.52})
-}
-export function tracker(video,overlay){
- const frame=document.createElement('canvas'),input=frame.getContext('2d',{alpha:false})
+export function tracker(video,overlay,state){
+ const tiny=motion()
+ const frame=document.createElement('canvas'),input=frame.getContext('2d',{alpha:false,willReadFrequently:true})
  const ctx=overlay.getContext('2d')
  let next=0,stamp=-1,last=0,hand,trail=[],wave=waveDetector()
- function reset(){next=0;last=0;hand=null;stamp=-1;trail=[];wave=waveDetector()}
- function detect(model,now){
-  if(!model||now<next||video.readyState<2||!video.videoWidth||video.currentTime===stamp)return
+ let worker,timeout,busy=false,ready=false,pending,seq=0,aiNext=0,switched=false,lastPoint=0
+ function reset(){
+  next=0;last=0;hand=null;stamp=-1;trail=[];wave=waveDetector()
+  pending=null;seq++;tiny.reset();lastPoint=0;switched=false
+ }
+ function stop(){
+  clearTimeout(timeout);worker?.terminate();worker=null;ready=busy=false;reset();state('idle')
+ }
+ function fail(){stop();state('light')}
+ function enhance(){
+  if(worker)return
+  if(!window.Worker||!window.OffscreenCanvas){state('light');return}
+  try{
+   const target=worker=new Worker('./hand-worker.js?v=fast4')
+   state('loading')
+   timeout=setTimeout(fail,60000)
+   target.onerror=()=>{if(target===worker)fail()}
+   target.onmessage=({data})=>{
+    if(worker!==target)return
+    clearTimeout(timeout)
+    if(data.failed){fail();return}
+    if(data.ready){ready=true;state('ready');return}
+    busy=false
+    if(seq===data.seq)pending=data
+   }
+   target.postMessage({init:true})
+  }catch{fail()}
+ }
+ function read(w,h){
+  if(frame.width!==w||frame.height!==h){frame.width=w;frame.height=h}
+  input.drawImage(video,...crop(video,innerWidth,innerHeight),0,0,w,h)
+  return input.getImageData(0,0,w,h).data
+ }
+ function detect(now,turning){
+  if(now<next||video.readyState<2||!video.videoWidth||video.currentTime===stamp)return
   stamp=video.currentTime
-  const w=innerWidth,h=innerHeight,d=400/Math.max(w,h)
-  if(frame.width!==Math.round(w*d)||frame.height!==Math.round(h*d)){
-   frame.width=Math.round(w*d);frame.height=Math.round(h*d)
+  next=now+68
+  const w=innerWidth,h=innerHeight
+  let p
+  if(ready){
+   if(pending){
+    const {points,t}=pending;pending=null
+    if(now-t<440){
+     p=wave(points,t,w/h)
+     if(p){hand=points;lastPoint=now;switched=true}
+    }
+   }
+   if(!busy&&now>aiNext){
+    const d=368/Math.max(w,h),width=Math.round(w*d),height=Math.round(h*d)
+    const {buffer}=read(width,height)
+    busy=true;aiNext=now+84
+    timeout=setTimeout(fail,3500)
+    worker.postMessage({buffer,w:width,h:height,t:now,seq},[buffer])
+   }
   }
-  input.drawImage(video,...crop(video,w,h),0,0,frame.width,frame.height)
-  const t=performance.now()
-  const points=model.detectForVideo(frame,now).landmarks[0]
-  next=now+Math.min(180,Math.max(72,(performance.now()-t)*2.1))
-  const p=wave(points,now,w/h)
-  if(p){last=now;hand=points;trail.push(p)}
+  if(!ready||!switched||now-lastPoint>600){
+   if(switched){tiny.reset();switched=false}
+   hand=null
+   p=tiny.sample(read(tiny.w,tiny.h),now,turning)
+  }
+  if(p){last=now;trail.push(p)}
   return p
  }
  function draw(now,reduce){
@@ -89,5 +133,5 @@ export function tracker(video,overlay){
   }
   ctx.restore();return seen
  }
- return {reset,detect,draw}
+ return {reset,detect,draw,enhance,stop,fail}
 }

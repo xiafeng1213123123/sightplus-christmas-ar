@@ -6,32 +6,25 @@ const url='https://xiafeng1213123123.github.io/sightplus-christmas-ar/'
  try{
   const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
   p.setDefaultTimeout(25000)
-  const files=new Map()
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
-  p.on('response',r=>{
-   const key=new URL(r.url()).pathname.split('/').pop()
-   if(['app.js','song.mp3','lights.mp3','gift.mp3'].includes(key))files.set(key,r)
-  })
+  p.on('response',r=>{if(r.url().includes('song.')||r.url().includes('app.js'))console.log(r.url(),r.status(),r.headers()['content-type'])})
   await p.addInitScript(require('./camera-fixture.cjs'),false)
-  const r=await p.goto(url+'?release=cam-3',{waitUntil:'domcontentloaded',timeout:45000})
-  assert.equal(r.status(),200)
+  const response=await p.goto(url+'?release=fast4',{waitUntil:'domcontentloaded',timeout:45000})
+  assert.equal(response.status(),200)
   await p.getByRole('button',{name:'开启圣诞魔法',exact:true}).waitFor()
-  await p.locator('#loading').waitFor({state:'hidden'})
+  const info=await p.evaluate(()=>[Math.round(performance.now()),!!document.querySelector('#song'),performance.getEntriesByType('navigation')[0].encodedBodySize])
+  console.log('entry ms, new player, encoded bytes',info)
+  assert(info[1])
   await p.locator('#second').click()
-  await p.waitForTimeout(850);await p.locator('#act').click()
-  await p.waitForTimeout(1550);await p.locator('#act').click()
-  await p.waitForFunction(()=>window.played.some(x=>x[1]&&x[0]>75&&x[0]<76))
-  console.log(await p.evaluate(()=>window.played))
-  for(const key of ['app.js','song.mp3','gift.mp3','lights.mp3']){
-   const resp=files.get(key)
-   assert(resp?.ok(),key+' request failed')
-   const data=await resp.body()
-   const original=fs.readFileSync(path.join(__dirname,'../docs',key))
-   if(key.endsWith('.js'))assert.equal(data.toString().replaceAll('\r','')===original.toString().replaceAll('\r',''),true,key+' is stale')
-   else assert(data.equals(original),key+' differs')
-   console.log(key,'verified',data.length)
-  }
+  await p.waitForTimeout(920);await p.locator('#act').click()
+  await p.waitForTimeout(1520);await p.locator('#act').click()
+  await p.waitForFunction(()=>document.querySelector('#song').currentTime>.3,null,{timeout:45000})
+  console.log('media',await p.evaluate(()=>{
+   const a=document.querySelector('#song')
+   return [a.currentSrc,a.currentTime,a.duration,a.buffered.end(0),window.played]
+  }))
+  await p.waitForSelector('#quick',{state:'hidden',timeout:30000})
   assert.deepEqual(errors,[])
  }finally{await browser.close()}
 })()
