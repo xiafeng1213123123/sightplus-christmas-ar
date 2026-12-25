@@ -32,33 +32,48 @@ export function tracker(video,overlay,state){
  const small=document.createElement('canvas'),low=small.getContext('2d',{alpha:false,willReadFrequently:true})
  small.width=tiny.w;small.height=tiny.h
  let next=0,stamp=-1,last=0,hand,trail=[],wave=waveDetector()
- let worker,timeout,busy=false,ready=false,pending,seq=0,aiNext=0,lastPoint=0
+ let worker,direct,timeout,busy=false,ready=false,pending,seq=0,aiNext=0,lastPoint=0
  function reset(){
   next=0;last=0;hand=null;stamp=-1;trail=[];wave=waveDetector()
   pending=null;seq++;tiny.reset();lastPoint=0
  }
  function stop(){
-  clearTimeout(timeout);worker?.terminate();worker=null;ready=busy=false;reset();state('idle')
+  clearTimeout(timeout);worker?.terminate();worker=null;direct?.close();direct=null;ready=busy=false;reset();state('idle')
  }
  function fail(){stop();state('light')}
- function enhance(){
-  if(worker)return
-  if(!window.Worker||!window.OffscreenCanvas){state('light');return}
-  try{
-   const target=worker=new Worker('./hand-worker.js?v=wave5')
-   state('loading')
-   timeout=setTimeout(fail,60000)
-   target.onerror=()=>{if(target===worker)fail()}
-   target.onmessage=({data})=>{
-    if(worker!==target)return
-    clearTimeout(timeout)
-    if(data.failed){fail();return}
-    if(data.ready){ready=true;state('ready');return}
-    busy=false
-    if(seq===data.seq)pending=data
+ async function prepare(report,signal){
+  if(ready)return
+  state('loading')
+  if(window.Worker&&window.OffscreenCanvas){
+   try{
+    await new Promise((resolve,reject)=>{
+     const target=worker=new Worker('./hand-worker.js?v=ready6')
+     const cancel=()=>{if(worker===target)stop();reject(Error('cancelled'))}
+     signal.addEventListener('abort',cancel,{once:true})
+     target.onerror=()=>{if(target===worker){if(ready)fail();else reject(Error('worker'))}}
+     target.onmessage=({data})=>{
+      if(worker!==target)return
+      if(data.key){report(data.key,data.fraction);return}
+      clearTimeout(timeout)
+      if(data.failed){if(ready)fail();else reject(Error('init'));return}
+      if(data.ready){signal.removeEventListener('abort',cancel);resolve();return}
+      busy=false
+      if(seq===data.seq)pending=data
+     }
+     target.postMessage({init:true})
+    })
+   }catch(e){
+    if(signal.aborted)throw e
+    worker?.terminate();worker=null
    }
-   target.postMessage({init:true})
-  }catch{fail()}
+  }
+  if(!worker){
+   const {loadDetector}=await import('./engine.js?v=ready6')
+   const model=await loadDetector(report,signal)
+   if(signal.aborted){model.close();throw Error('cancelled')}
+   direct=model
+  }
+  ready=true;state('ready')
  }
  function read(w,h){
   if(frame.width!==w||frame.height!==h){frame.width=w;frame.height=h}
@@ -86,9 +101,14 @@ export function tracker(video,overlay,state){
    if(!busy&&now>aiNext){
     const d=400/Math.max(w,h),width=Math.round(w*d),height=Math.round(h*d)
     const {buffer}=read(width,height)
-    busy=true;aiNext=now+60
-    timeout=setTimeout(fail,3500)
-    worker.postMessage({buffer,w:width,h:height,t:now,seq},[buffer])
+    aiNext=now+(direct?115:60)
+    if(direct){
+     const result=direct.detectForVideo(new ImageData(new Uint8ClampedArray(buffer),width,height),now)
+     pending={points:result.landmarks[0]||null,t:now}
+    }else{
+     busy=true;timeout=setTimeout(fail,3500)
+     worker.postMessage({buffer,w:width,h:height,t:now,seq},[buffer])
+    }
    }
   }
   if(now-lastPoint>240)hand=null
@@ -132,5 +152,5 @@ export function tracker(video,overlay,state){
   }
   ctx.restore();return seen
  }
- return {reset,detect,draw,enhance,stop,fail}
+ return {reset,detect,draw,prepare,stop,fail}
 }

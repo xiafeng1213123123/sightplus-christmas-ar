@@ -1,6 +1,6 @@
 const base=new URL(self.registration.scope)
 const prefix='sightplus-christmas-'+base.pathname+'-'
-const cacheName=prefix+'b2b4ca30111bcb21'
+const cacheName=prefix+'2817e60f56bed689'
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  const keys=await caches.keys()
@@ -8,7 +8,7 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await self.clients.claim()
 })()))
 // Cache successful responses only. Never wait for a full song before replying.
-const allowed=new Set(['app.js','song.m4a','song.mp3','font.woff2','hand-worker.js','vision_bundle.mjs','hand.task',
+const allowed=new Set(['app.js','song.m4a','song.mp3','font.woff2','hand-worker.js','engine.js','vision_bundle.mjs','hand.task',
  'wasm/vision_wasm_internal.js','wasm/vision_wasm_internal.wasm',
  'wasm/vision_wasm_nosimd_internal.js','wasm/vision_wasm_nosimd_internal.wasm'])
 async function cacheResponse(cache,key,response){

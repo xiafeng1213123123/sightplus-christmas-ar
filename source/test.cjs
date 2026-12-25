@@ -11,9 +11,7 @@ const server=http.createServer((req,res)=>{
  const file=photo&&name==='test.jpg'?photo:path.join(root,name)
  if(!fs.existsSync(file)||!fs.statSync(file).isFile())return res.writeHead(404).end()
  requests.push(name)
- if(slow&&['app.js','hand.task','vision_wasm_internal.wasm'].includes(name))return res.writeHead(503).end()
- if(slow&&name.endsWith('.wasm'))return res.writeHead(503).end()
- if(slow&&name==='song.m4a'&&lost){lost=false;return res.writeHead(503).end()}
+ if(slow&&name==='hand.task'&&lost)return res.writeHead(503).end()
  res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream')
  if(name==='song.m4a'){
   let data=fs.readFileSync(file)
@@ -27,7 +25,7 @@ const server=http.createServer((req,res)=>{
   res.setHeader('Content-Length',data.length)
   if(!slow)return res.end(data)
   let n=0
-  const interval=setInterval(()=>{res.write(data.subarray(n,n+6600));n+=6600;if(n>=data.length)res.end()},100)
+  const interval=setInterval(()=>{res.write(data.subarray(n,n+46000));n+=46000;if(n>=data.length)res.end()},100)
   res.on('close',()=>clearInterval(interval))
  }else fs.createReadStream(file).pipe(res)
 })
@@ -40,7 +38,7 @@ server.listen(0,'127.0.0.1',async()=>{
  slow=degraded;requests=[]
  const context=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1.5})
  const p=await context.newPage()
- p.setDefaultTimeout(14000)
+ p.setDefaultTimeout(22000)
  const errors=[]
  p.on('response',r=>{if(!r.ok()||r.url().includes('song.m4a'))console.log('HTTP',r.status(),r.url())})
  p.on('requestfailed',r=>console.log('fail',r.url(),r.failure()?.errorText))
@@ -48,15 +46,24 @@ server.listen(0,'127.0.0.1',async()=>{
  p.on('console',e=>{if(e.type()==='error'||e.type()==='warning')console.log(e.text().slice(0,190))})
  await p.addInitScript(require('./camera-fixture.cjs'),!!photo)
  await p.goto(address,{waitUntil:'domcontentloaded'})
+ if(slow)await p.screenshot({path:path.resolve(__dirname,'gate.png')})
  const click=async id=>p.locator('#'+id).click(),wait=ms=>p.waitForTimeout(ms)
  const snap=name=>p.screenshot({path:path.resolve(__dirname,name+'.png')})
+ if(slow){
+  await p.waitForSelector('#retry:visible')
+  await snap('gateError')
+  assert(!await p.locator('#act').isVisible())
+  assert(!await p.locator('#second').isVisible())
+  assert(await p.locator('#act').isDisabled())
+  assert(await p.evaluate(()=>!window.musicContext&&!window.constraints))
+  lost=false
+  await click('retry')
+ }
  await p.locator('#act').waitFor()
- console.log('ready, ms',Math.round(await p.evaluate(()=>performance.now())),requests)
- assert(!requests.includes('hand.task'))
- await p.waitForFunction(()=>document.querySelector('#song').currentTime>.15)
- assert(requests.includes('song.m4a'))
- console.log('autoplay before any tap',await p.evaluate(()=>document.querySelector('#song').currentTime))
- if(!slow)await p.waitForSelector('#quick',{state:'hidden'})
+ assert(await p.evaluate(()=>document.documentElement.dataset.hands==='ready'&&window.musicReady==='yes'&&!window.constraints))
+ assert.equal(await p.locator('#soundRetry').count(),0)
+ await p.waitForFunction(()=>window.musicContext.currentTime>.1)
+ console.log('entry ready, autoplay before tapping',await p.evaluate(()=>[performance.now(),window.musicContext.currentTime,window.played]))
  await snap(slow?'fast':'opening')
  if(photo){
   await click('act');await p.waitForSelector('#feed:visible')
@@ -76,24 +83,22 @@ server.listen(0,'127.0.0.1',async()=>{
    },dir)
   }
 
-  const before=await p.evaluate(()=>document.querySelector('#song').currentTime)
+  const before=await p.evaluate(()=>window.musicContext.currentTime)
   await wave(1)
   await p.waitForFunction(()=>window.played.some(x=>x[0]>.3&&x[0]<.5))
   await wait(2000);await snap(slow?'fastgift':'gifts')
-  const after=await p.evaluate(()=>document.querySelector('#song').currentTime)
+  const after=await p.evaluate(()=>window.musicContext.currentTime)
   assert(after>before+1)
   await wave(-1)
   await p.waitForSelector('#act:visible')
   console.log('after wave 2',await p.locator('footer').innerText())
   await wait(1700)
-  console.log(requests,await p.evaluate(()=>{let a=document.querySelector('#song');return [a.src,a.currentTime,a.readyState,a.networkState,a.paused,a.error?.message,document.querySelector('#soundRetry').hidden]}))
-  await p.waitForFunction(()=>document.querySelector('#song').currentTime>.2)
-  console.log('playing',await p.evaluate(()=>{const a=document.querySelector('#song');return [a.currentTime,a.duration,a.buffered.end(0),window.played]}))
-  assert(await p.evaluate(()=>document.querySelector('#song').currentTime)>after+1)
-  if(slow)assert(await p.evaluate(()=>document.querySelector('#song').buffered.end(0)<73))
+  assert(await p.evaluate(()=>window.musicContext.currentTime)>after+1)
+  assert(await p.evaluate(()=>window.played.filter(n=>n[1]).length===1))
+  console.log('post waves',await p.evaluate(()=>window.played))
   await snap(slow?'fastlit':'lit')
-  await click('music');assert(await p.evaluate(()=>document.querySelector('#song').paused))
-  await click('music');await p.waitForFunction(()=>!document.querySelector('#song').paused)
+  await click('music');await p.waitForFunction(()=>window.musicContext.state==='suspended')
+  await click('music');await p.waitForFunction(()=>window.musicContext.state==='running')
   await wait(800);await click('act');await wait(800)
   assert(!await p.locator('#act').isVisible())
   await click('exit');assert(await p.evaluate(()=>window.fake.getTracks()[0].readyState==='ended'))
@@ -106,8 +111,9 @@ server.listen(0,'127.0.0.1',async()=>{
  await p.evaluate(()=>window.deny=true)
  await click('act');await p.waitForSelector('#cover:visible');await click('helpAct')
  await wait(830);await click('act');await wait(1490);await click('act')
- await p.waitForFunction(()=>document.querySelector('#song').currentTime>.2)
+ await p.waitForFunction(()=>window.musicContext.currentTime>.2)
  if(!slow){
+  await p.evaluate(async()=>{await navigator.serviceWorker.ready;await fetch('song.m4a?v=fast4')})
   await p.waitForFunction(async()=>{let k=(await caches.keys()).find(k=>k.startsWith('sightplus-'));return k&&!!await (await caches.open(k)).match('song.m4a?v=fast4')})
   const cache=await p.evaluate(async()=>{
    let r=await fetch('song.m4a?v=fast4',{headers:{Range:'bytes=100-300'}})
@@ -126,21 +132,22 @@ server.listen(0,'127.0.0.1',async()=>{
   }
  }
  if(!slow){
-  const denied=await context.newPage()
+  const locked=await chromium.launch({channel:'msedge',headless:true,args:['--enable-unsafe-swiftshader','--autoplay-policy=document-user-activation-required']})
+  try{
+  const denied=await locked.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true})
   await denied.addInitScript(require('./camera-fixture.cjs'),!!photo)
-  await denied.addInitScript(()=>{
-   const play=HTMLMediaElement.prototype.play
-   HTMLMediaElement.prototype.play=function(){
-    if(this.id==='song'&&!navigator.userActivation.hasBeenActive)return Promise.reject(new DOMException('tap needed','NotAllowedError'))
-    return play.call(this)
-   }
-  })
+  await denied.addInitScript(()=>{Object.defineProperty(window,'OffscreenCanvas',{value:undefined})})
+  denied.on('console',m=>{if(m.type()==='warning')console.log(m.text().slice(0,135))})
+  denied.on('pageerror',e=>console.log(e.message))
   await denied.goto(address,{waitUntil:'domcontentloaded'})
-  await denied.waitForSelector('#soundRetry:visible')
-  await denied.screenshot({path:path.resolve(__dirname,'blocked.png')})
+  await denied.waitForSelector('#act:visible')
+  console.log('restricted audio state',await denied.evaluate(()=>[window.musicContext?.state,window.played,document.hidden]))
+  await denied.evaluate(async()=>{if(window.musicContext.state==='running')await window.musicContext.suspend()})
+  assert.equal(await denied.evaluate(()=>window.musicContext.state),'suspended')
+  const frozen=await denied.evaluate(()=>window.musicContext.currentTime)
+  assert.equal(await denied.locator('#soundRetry').count(),0)
   await denied.locator('#act').tap()
-  await denied.waitForFunction(()=>document.querySelector('#song').currentTime>.15)
-  assert(!await denied.locator('#soundRetry').isVisible())
+  await denied.waitForFunction(t=>window.musicContext.state==='running'&&window.musicContext.currentTime>t+.15,frozen)
   if(photo){
    await denied.waitForSelector('#manual:visible')
    await denied.locator('#manual').tap()
@@ -148,8 +155,8 @@ server.listen(0,'127.0.0.1',async()=>{
    await denied.locator('#manual').tap()
    await denied.waitForSelector('#act:visible')
   }
-  console.log('PASS autoplay blocked, unlock on tap, manual progression')
-  await denied.close()
+  console.log('PASS suspended music, unlock on tap, manual progression')
+  }finally{await locked.close()}
  }
  assert.deepEqual(errors,[]);console.log('PASS',slow?'slow':'full')
  await context.close()

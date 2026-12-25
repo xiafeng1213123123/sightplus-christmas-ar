@@ -3,13 +3,8 @@ let model
 self.onmessage=async ({data})=>{
  try{
   if(data.init){
-   const {FilesetResolver,HandLandmarker}=await import('./vision_bundle.mjs')
-   const wasm=await FilesetResolver.forVisionTasks(new URL('wasm',self.location.href).href)
-   model=await HandLandmarker.createFromOptions(wasm,{
-    baseOptions:{modelAssetPath:new URL('hand.task',self.location.href).href},
-    runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.39,
-    minTrackingConfidence:.4,minHandPresenceConfidence:.4
-   })
+   const {loadDetector}=await import('./engine.js?v=ready6')
+   model=await loadDetector((key,fraction)=>postMessage({key,fraction}))
    postMessage({ready:true});return
   }
   const frame=new ImageData(new Uint8ClampedArray(data.buffer),data.w,data.h)

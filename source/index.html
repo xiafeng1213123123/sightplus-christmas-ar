@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="loading">
 <meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#031728"><title>视＋AR · 圣诞奇遇</title>
 <style>
@@ -9,7 +9,7 @@
 body{margin:0;overflow:hidden;background:#021323;color:var(--pale);font:15px/1.6 system-ui,"PingFang SC","Microsoft Yahei",sans-serif;user-select:none}
 #ui,canvas,#cover{position:fixed;inset:0;width:100%;height:100%;height:100dvh}
 canvas{pointer-events:none}#sky{background:radial-gradient(ellipse at 50% 64%,#17615f 0%,#0b3441 32%,#051b30 60%,#010b1c 100%)}
-#quick{animation:appear .56s ease-out both;transform-origin:center 77%}#scene{touch-action:none;pointer-events:auto}#ui{pointer-events:none;text-align:center}
+#scene{touch-action:none;pointer-events:auto}#ui{pointer-events:none;text-align:center}
 button{color:inherit;cursor:pointer;pointer-events:auto;font:inherit;background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:transform .2s}
 button:active{transform:scale(.95)}button:focus-visible{outline:3px solid white;outline-offset:4px}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
@@ -32,7 +32,6 @@ footer{position:absolute;bottom:var(--bottom);width:100%;display:flex;flex-direc
 #second svg{width:16px}header .hat{animation:drop .8s .1s both}
 @keyframes drop{0%{transform:translateY(-60px) rotate(-60deg)}68%{transform:translateY(3px) rotate(-12deg)}}
 @keyframes appear{0%{transform:scale(.9);opacity:0}}
-#buffer{position:absolute;top:30%;left:50%;transform:translateX(-50%);color:#fff1c7;font-size:13px;background:#021323bf;padding:4px 12px;border-radius:22px}
 #cover{pointer-events:auto;background:#0009;display:grid;place-items:center;padding:20px;backdrop-filter:blur(9px)}
 article{width:min(360px,100%);padding:25px;text-align:left;border-radius:25px;background:linear-gradient(165deg,#10404a,#061729);border:1px solid #ffd98b61;box-shadow:0 15px 75px #0005;max-height:90dvh;overflow:auto}
 article h2{text-align:center;font:400 23px serif;letter-spacing:.12em;color:var(--gold)}
@@ -53,9 +52,6 @@ article p{line-height:1.8;font-size:14px}article b{color:var(--gold)}article but
 #privacy{font-size:12px;letter-spacing:.05em;color:#ecdcbf;margin:1px 0;max-width:96%}
 #status{color:#ffdfa1;line-height:1.7;font-size:13px}
 #helpAct{color:#ffe59e;min-height:44px}
-#soundRetry{height:40px;font-size:13px;background:#07182be6;padding:0 12px;border:1px solid #ffeac166;border-radius:24px;white-space:nowrap;color:#ffecb1}
-#soundRetry:not([hidden])+#music{display:none}
-@media(max-width:370px){header{gap:6px}.logo{width:98px}#soundRetry{font-size:12px;padding:0 7px}}
 #heading,.logo,header{pointer-events:none}
 footer{padding-bottom:4px}
 @media(max-width:370px){.ar #hint{font-size:12px}}
@@ -65,9 +61,28 @@ footer{padding-bottom:4px}
 .ar #second{padding:0 12px;background:#031728aa;border-radius:22px}
 @media(max-height:720px){#heading{top:62px}.kicker{display:none}footer{gap:4px}.cta{height:46px}#second{min-height:30px}}
 @media(orientation:landscape) and (max-height:540px){#heading{display:none}footer{bottom:8px}#hint{font-size:11px}#second{position:absolute;left:70%;bottom:5px}}
+#loading{position:fixed;inset:0;display:grid;align-content:center;justify-items:center;text-align:center;overflow:auto;padding:24px 0;background:radial-gradient(ellipse at 50% 42%,#14596044,#00101e66)}
+.loading #ui,.loading #scene{visibility:hidden;pointer-events:none}
+.loading #ui button{pointer-events:none}
+#loading .logo{width:min(56vw,246px);margin:0 auto 14px;filter:drop-shadow(0 4px 24px #ffc34a2e)}
+#loading h2{font-size:clamp(20px,5.8vw,26px);letter-spacing:.19em;font-weight:500;color:#fff2cd;margin:0 0 22px;padding-left:.19em}
+#loading .kicker{display:flex;margin:12px 0 20px;color:#ffdb89;font-size:12px}
+#loading section{width:min(78vw,330px)}
+#loadList{display:grid;gap:8px;font-size:14px;color:#f4f1da}
+#loadList div{display:flex;justify-content:space-between;align-items:center}
+#loadList b{font:400 13px system-ui;color:#f6d18d}
+#loadList b.done{color:#93efd4}
+#loadList b.bad{color:#ffb79e}
+#rail{height:4px;background:#f2ebbb30;border-radius:8px;margin:0 0 21px}
+#fill{height:100%;position:relative;background:linear-gradient(90deg,#f4ad43,#ffe8aa);border-radius:8px;width:0;transition:width .2s}
+#fill:after{content:'✦';position:absolute;right:-8px;top:-13px;font-size:19px;color:#fff5b9;animation:glimmer 1.5s ease-in-out infinite}
+@keyframes glimmer{50%{text-shadow:0 0 12px #fff3a1,0 0 22px #ffc753;transform:scale(1.35)}}
+#loadNote{color:#c5d8de;font-size:13px;margin:20px 0 0}
+#retry{margin:14px auto 0}
+@media(max-height:520px){#loading{align-content:start}#loading .logo{width:144px}#loading .kicker{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<canvas id="sky"></canvas><video id="feed" autoplay muted playsinline webkit-playsinline disablepictureinpicture hidden></video><canvas id="quick"></canvas><canvas id="scene"></canvas>
+<canvas id="sky"></canvas><video id="feed" autoplay muted playsinline webkit-playsinline disablepictureinpicture hidden></video><canvas id="scene"></canvas>
 <audio id="song" preload="auto" playsinline loop hidden></audio><main id="ui"><svg aria-hidden="true" style="position:absolute;width:0;height:0"><defs><filter id="logoAlpha" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.7 0 0 0 0"/></filter></defs></svg>
 <canvas id="effects"></canvas>
 <header><div class="logo"><img src="__BRAND__" alt="视＋AR SIGHT PLUS">
@@ -77,11 +92,26 @@ footer{padding-bottom:4px}
 <path fill="#870f20" d="M54 17Q56 36 65 48L65 35Z"/><path d="M20 39Q28 24 40 18" stroke="#ff9e79" stroke-width="3"/>
 <path fill="#fff9dc" d="M7 46Q9 42 17 43Q40 39 64 43Q73 43 71 54Q72 63 64 62Q40 59 11 64Q1 64 3 55Q0 49 7 46Z"/>
 <circle fill="#fff9dc" cx="79" cy="42" r="12"/><path fill="#efe0ba" d="M3 57Q30 57 71 54Q72 63 64 62Q40 59 11 64Q4 64 3 57"/>
-</svg></div><button id="soundRetry" hidden>轻触播放音乐</button><button class="round" id="music" aria-label="关闭声音"></button><button id="help" class="round" aria-label="玩法说明"></button><button id="exit" class="round" aria-label="退出相机" hidden></button></header>
+</svg></div><button class="round" id="music" aria-label="关闭声音"></button><button id="help" class="round" aria-label="玩法说明"></button><button id="exit" class="round" aria-label="退出相机" hidden></button></header>
 <div id="heading"><h1>Merry Christmas</h1><div class="kicker">圣诞奇遇</div></div>
 <footer><div id="hint" aria-live="polite"></div><button id="manual" hidden></button><button class="cta" id="act">开启圣诞魔法</button><div id="privacy">需开启后置摄像头 · 画面仅在本机处理</div><button id="second"></button></footer>
-<div id="buffer" hidden role="status">音乐缓冲中…</div>
+
 <div id="cover" hidden><article role="dialog" aria-modal="true" aria-labelledby="title"><h2 id="title">圣诞魔法指南</h2><div id="details"></div><div id="status"></div><button id="helpAct" hidden></button><button class="cta" id="ok">知道了</button><button id="close" hidden>返回</button></article></div>
 <div id="toast" hidden role="status"></div>
 </main>
+<div id="loading" role="region" aria-label="正在准备圣诞奇遇">
+ <div class="kicker">圣诞奇遇</div>
+ <section>
+  <h2 id="loadTitle">准备圣诞魔法</h2>
+  <div id="rail" role="progressbar" aria-label="资源准备进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div>
+  <div id="loadList">
+   <div>圣诞树与烟花<b id="sceneStatus">准备中</b></div>
+   <div>背景音乐与音效<b id="audioStatus">准备中</b></div>
+   <div>手势识别引擎<b id="engineStatus">准备中</b></div>
+   <div>手掌追踪模型<b id="modelStatus">准备中</b></div>
+  </div>
+  <p id="loadNote" role="status">全部就绪后自动进入首页</p>
+  <button id="retry" class="cta" hidden>重新加载</button>
+ </section>
+</div>
 <script>/*BOOT*/</script></html>

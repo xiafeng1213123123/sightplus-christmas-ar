@@ -1,7 +1,7 @@
 module.exports=(mock)=>{
   window.played=[]
   const start=AudioBufferSourceNode.prototype.start
-  AudioBufferSourceNode.prototype.start=function(...args){window.played.push([this.buffer?.duration,this.loop,this.context.state]);return start.apply(this,args)}
+  AudioBufferSourceNode.prototype.start=function(...args){if(this.loop){window.musicContext=this.context;window.musicReady=document.documentElement.dataset.ready}window.played.push([this.buffer?.duration,this.loop,this.context.state]);return start.apply(this,args)}
   window.handX=.32
   navigator.mediaDevices.getUserMedia=async opts=>{
    window.constraints=opts

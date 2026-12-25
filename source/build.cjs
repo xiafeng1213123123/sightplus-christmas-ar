@@ -16,8 +16,13 @@ for(const [from,to] of [
  [lib+'/vision_bundle.mjs','vision_bundle.mjs'],[lib+'/wasm','wasm']
 ])fs.cpSync(from,dir+to,{recursive:true})
 fs.writeFileSync(dir+'app.js',scene)
+const engine=fs.readFileSync('engine.js','utf8')
+ .replace('7819105',String(fs.statSync(dir+'hand.task').size))
+ .replace('9448638',String(fs.statSync(dir+'wasm/vision_wasm_nosimd_internal.wasm').size))
+ .replace('9574032',String(fs.statSync(dir+'wasm/vision_wasm_internal.wasm').size))
+fs.writeFileSync(dir+'engine.js',engine)
 const bootstrap=esbuild.buildSync({entryPoints:['main.js'],format:'iife',bundle:true,write:false,minify:true,
- external:['./app.js?v=fast4'],target:'es2021'}).outputFiles[0].text
+ external:['./app.js?v=fast4','./engine.js?v=ready6'],target:'es2021'}).outputFiles[0].text
 const bytes=name=>fs.readFileSync(dir+name).toString('base64')
 const html=fs.readFileSync('index.html','utf8')
  .replace('/*BOOT*/',()=>bootstrap.replaceAll('</script','<\\/script'))
